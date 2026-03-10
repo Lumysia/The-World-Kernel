@@ -592,7 +592,7 @@ flowchart TB
     subgraph Consolidation[Consolidation Cycle]
         TIMER[Consolidation Timer - 60s]
         SCAN[Scan All Levels]
-        CALC[Calculate D(t) for Each]
+        CALC[Calculate D_t for Each]
         PROMOTE[Promote Candidates]
         DEMOTE[Demote Candidates]
         FORGET[Forget Weak Memories]
