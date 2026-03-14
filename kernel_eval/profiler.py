@@ -93,7 +93,9 @@ class LatencyProfiler:
         disk_io_read = disk_io.read_bytes / (1024**2) if disk_io else 0.0
         disk_io_write = disk_io.write_bytes / (1024**2) if disk_io else 0.0
         net_io = psutil.net_io_counters()
-        network_io = (net_io.bytes_sent + net_io.bytes_recv) / (1024**2) if net_io else 0.0
+        network_io = (
+            (net_io.bytes_sent + net_io.bytes_recv) / (1024**2) if net_io else 0.0
+        )
         file_descriptors = len(psutil.pids())
         return ResourceMetrics(
             cpu_usage=cpu_usage,

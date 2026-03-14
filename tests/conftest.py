@@ -176,7 +176,9 @@ def sample_state_snapshots() -> dict[str, Any]:
             time_of_day=14.5,
             weather=WeatherCondition.CLEAR,
             active_quests=[
-                QuestRef(quest_id="quest_001", name="The Lost Artifact", status="active")
+                QuestRef(
+                    quest_id="quest_001", name="The Lost Artifact", status="active"
+                )
             ],
         ),
     }

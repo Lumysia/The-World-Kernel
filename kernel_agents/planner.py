@@ -62,7 +62,9 @@ class WorldState:
     inventory: list[str] = field(default_factory=list)
     relationships: dict[str, float] = field(default_factory=dict)
     knowledge: dict[str, bool] = field(default_factory=dict)
-    location_entities: dict[str, tuple[float, float, float]] = field(default_factory=dict)
+    location_entities: dict[str, tuple[float, float, float]] = field(
+        default_factory=dict
+    )
     threats: list[str] = field(default_factory=list)
     allies: list[str] = field(default_factory=list)
     custom_state: dict[str, Any] = field(default_factory=dict)
@@ -87,9 +89,15 @@ class WorldState:
         """Create world state from dictionary."""
         pos_data = data.get("npc_position", (0.0, 0.0, 0.0))
         npc_pos: tuple[float, float, float] = (
-            float(pos_data[0]) if isinstance(pos_data, (list, tuple)) and len(pos_data) > 0 else 0.0,
-            float(pos_data[1]) if isinstance(pos_data, (list, tuple)) and len(pos_data) > 1 else 0.0,
-            float(pos_data[2]) if isinstance(pos_data, (list, tuple)) and len(pos_data) > 2 else 0.0,
+            float(pos_data[0])
+            if isinstance(pos_data, (list, tuple)) and len(pos_data) > 0
+            else 0.0,
+            float(pos_data[1])
+            if isinstance(pos_data, (list, tuple)) and len(pos_data) > 1
+            else 0.0,
+            float(pos_data[2])
+            if isinstance(pos_data, (list, tuple)) and len(pos_data) > 2
+            else 0.0,
         )
         return cls(
             npc_position=npc_pos,

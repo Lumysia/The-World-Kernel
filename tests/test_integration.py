@@ -69,9 +69,7 @@ class TestHappyPathDialogue:
         mock_engine.connect_websocket()
 
         start_time = time.time()
-        events = await mock_engine.stream_dialogue(
-            "npc_001", ["test"], "dialogue_002"
-        )
+        events = await mock_engine.stream_dialogue("npc_001", ["test"], "dialogue_002")
         elapsed_ms = (time.time() - start_time) * 1000
 
         assert elapsed_ms < 100
@@ -100,9 +98,7 @@ class TestValidationSuccess:
         assert "passed" in result.reason.lower() or "bounds" in result.reason.lower()
 
     @pytest.mark.asyncio
-    async def test_validation_all_rules_pass(
-        self, mock_engine, sample_action_intents
-    ):
+    async def test_validation_all_rules_pass(self, mock_engine, sample_action_intents):
         """Test all validation rules pass for valid action."""
         entity = MockEntity(
             entity_id="player_001",
@@ -292,6 +288,7 @@ class TestLLMMalformation:
 
         try:
             import json
+
             json.loads(invalid_json)
             pytest.fail("Should have raised JSONDecodeError")
         except json.JSONDecodeError:
@@ -354,6 +351,7 @@ class TestRateLimiting:
 
         async def rate_limited_with_retry():
             from fastapi import HTTPException
+
             raise HTTPException(
                 status_code=429,
                 detail="Rate limit exceeded",
@@ -436,7 +434,9 @@ class TestPCGDelivery:
     """Scenario 9: PCG Delivery - Terrain generation pipeline."""
 
     @pytest.mark.asyncio
-    async def test_terrain_generation_pipeline(self, sample_terrain_params, mock_engine):
+    async def test_terrain_generation_pipeline(
+        self, sample_terrain_params, mock_engine
+    ):
         """Test terrain generation and delivery through WebSocket."""
         mock_engine.connect_websocket()
 

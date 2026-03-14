@@ -71,7 +71,9 @@ class TestEvaluationDimension:
 
     def test_dimension_values(self) -> None:
         assert EvaluationDimension.dialogue_coherence.value == "dialogue_coherence"
-        assert EvaluationDimension.narrative_consistency.value == "narrative_consistency"
+        assert (
+            EvaluationDimension.narrative_consistency.value == "narrative_consistency"
+        )
         assert EvaluationDimension.character_voice.value == "character_voice"
         assert EvaluationDimension.world_building.value == "world_building"
         assert EvaluationDimension.temporal_logic.value == "temporal_logic"

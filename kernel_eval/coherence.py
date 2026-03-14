@@ -274,9 +274,7 @@ class NarrativeCoherenceEvaluator:
             dialogue, context.get("world_state", {})
         )
         voice_eval = self.evaluate_voice(dialogue, context.get("persona", {}))
-        world_eval = self.evaluate_world_building(
-            dialogue, context.get("lore", {})
-        )
+        world_eval = self.evaluate_world_building(dialogue, context.get("lore", {}))
         temporal_eval = self.evaluate_temporal(context.get("events", []))
 
         overall_score = (

@@ -195,7 +195,9 @@ class MockEngine:
                 },
             )
 
-        return ValidationResult(valid=True, reason="Within bounds", corrected_action=None)
+        return ValidationResult(
+            valid=True, reason="Within bounds", corrected_action=None
+        )
 
     async def _validate_collision(
         self, intent: LLMIntent, entity: MockEntity
@@ -245,9 +247,7 @@ class MockEngine:
             return ValidationResult(valid=True, reason="N/A", corrected_action=None)
 
         target_item = intent.target
-        has_item = any(
-            item.get("item_id") == target_item for item in entity.inventory
-        )
+        has_item = any(item.get("item_id") == target_item for item in entity.inventory)
 
         if not has_item:
             return ValidationResult(
@@ -394,9 +394,7 @@ class MockEngine:
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
-    async def execute_action(
-        self, intent: LLMIntent, entity_id: str
-    ) -> dict[str, Any]:
+    async def execute_action(self, intent: LLMIntent, entity_id: str) -> dict[str, Any]:
         """Execute a validated action."""
         self._simulate_latency()
 
