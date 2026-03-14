@@ -31,7 +31,7 @@ The architecture enforces a fundamental principle: **the game engine is the sing
 
 | Layer | Responsibility | Authority |
 |-------|-----------------|-----------|
-| **Physical Layer** | Game Engine (Godot) | Absolute truth for position, physics, collision, rendering |
+| **Physical Layer** | Game Engine (Godot) | Absolute truth for 3D position (x, y, z), physics, collision, rendering |
 | **Semantic Layer** | The World Kernel | Narrative intent, dialogue, memory, world lore |
 | **Orchestration Layer** | ProxyWar Validator | Rule enforcement, action validation, rejection handling |
 
@@ -50,6 +50,7 @@ This decoupling ensures:
 | **Hardware Target** | Consumer Hardware | Apple Silicon (M-series) or NVIDIA GPU with 8GB+ VRAM |
 | **Model Quantization** | 4-bit/5-bit GGUF | Balance between inference speed and model quality |
 | **Latency Target** | <1.5s dialogue response | Real-time gameplay requirement |
+| **Coordinate System** | 3D (x, y, z) | Support for 3D worlds and spatial reasoning (y = height) |
 | **Operational Cost** | $0 API costs | Complete offline operation |
 
 ### 1.4 Research Foundations

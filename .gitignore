@@ -209,3 +209,6 @@ __marimo__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Models
+*.gguf

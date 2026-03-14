@@ -33,9 +33,9 @@
 | Responsibility | Description | Priority |
 |----------------|-------------|----------|
 | **Predicate Extraction** | Parse narrative text to extract Object-Relation-Object (O-R-O) triplets representing spatial and semantic relationships | Critical |
-| **Terrain Parameter Mapping** | Convert semantic predicates into numerical parameters for Perlin noise and Cellular Automata terrain generation | Critical |
-| **Affordance Alignment** | Calculate and assign affordance bitmasks to terrain tiles for gameplay interaction indicators | Critical |
-| **Structure Placement** | Determine valid positions for structures based on O-R-O constraints and terrain compatibility | High |
+| **Terrain Parameter Mapping** | Convert semantic predicates into numerical parameters for Perlin noise and Cellular Automata 3D terrain generation | Critical |
+| **Affordance Alignment** | Calculate and assign affordance bitmasks to terrain cells for gameplay interaction indicators | Critical |
+| **Structure Placement** | Determine valid 3D positions for structures based on O-R-O constraints and terrain compatibility | High |
 | **Engine Serialization** | Package all generated data into Godot-compatible JSON format for transmission via WebSocket | High |
 
 ### 1.3 Key Interfaces
@@ -53,7 +53,7 @@
 | Constraint | Specification | Rationale |
 |------------|---------------|-----------|
 | **Extraction Latency** | <2s per narrative segment | Maintain responsive world generation |
-| **Terrain Resolution** | 256x256 minimum | Sufficient detail for gameplay |
+| **Terrain Resolution** | 256x256 heightmap | Sufficient detail for 3D world generation |
 | **Affordance Bit Depth** | 16-bit | Support 16 distinct affordance types |
 | **Output Format** | JSON only | Godot serialization compatibility |
 | **Deterministic Seeding** | Required | Reproducible generation from same narrative |
@@ -125,7 +125,7 @@ graph TB
     
     subgraph Engine[Game Engine - Godot]
         TERRAIN[Terrain System]
-        TILEMAP[Tilemap System]
+        GRIDMAP[GridMap System]
         STRUCT[Structure Manager]
     end
     
@@ -161,7 +161,7 @@ graph TB
     
     WS --> PV
     PV --> TERRAIN
-    PV --> TILEMAP
+    PV --> GRIDMAP
     PV --> STRUCT
 ```
 
@@ -617,7 +617,7 @@ flowchart TB
     end
     
     subgraph Output[Output]
-        HEIGHTMAP[Heightmap]
+        HEIGHTMAP[3D Heightmap]
         BIOMES[Biome Map]
         AFFORD[Affordance Map]
         META[Generation Metadata]
@@ -1025,9 +1025,9 @@ flowchart TB
 
 | Field | Type | Description | Constraints |
 |-------|------|-------------|-------------|
-| terrain.width | integer | Terrain width in tiles | min: 64, max: 1024, required |
-| terrain.height | integer | Terrain height in tiles | min: 64, max: 1024, required |
-| terrain.heightmap | array | 2D array of height values | float values 0.0-1.0, required |
+| terrain.width | integer | Terrain width in units | min: 64, max: 1024, required |
+| terrain.height | integer | Terrain height in units | min: 64, max: 1024, required |
+| terrain.heightmap | array | 2D array of height values (3D terrain) | float values 0.0-1.0, required |
 | terrain.biome_map | array | 2D array of biome indices | integer indices, required |
 | terrain.moisture_map | array | 2D array of moisture values | float values 0.0-1.0, optional |
 | terrain.temperature_map | array | 2D array of temperature values | float values 0.0-1.0, optional |
@@ -1084,10 +1084,10 @@ flowchart TB
 | Data Type | Godot Node | Format | Transmission |
 |-----------|------------|--------|--------------|
 | **Heightmap** | HeightMapShape3D | Float array | JSON via WebSocket |
-| **Biome Map** | TileMap | Integer array | JSON via WebSocket |
+| **Biome Map** | GridMap/TileMap | Integer array | JSON via WebSocket |
 | **Structure Placements** | Node3D children | Position/Rotation/Scale | JSON via WebSocket |
 | **Vegetation** | MultiMesh | Transform array | Binary via WebSocket |
-| **Affordance Map** | Custom GridMap | Integer array | JSON via WebSocket |
+| **Affordance Map** | Custom GridMap/3D Grid | Integer array | JSON via WebSocket |
 | **Visual Indicators** | Sprite2D/3D | Configuration objects | JSON via WebSocket |
 | **Item Placements** | Area3D | Position/Type pairs | JSON via WebSocket |
 | **Navigation Mesh** | NavigationRegion3D | Pre-baked navmesh | Binary via WebSocket |

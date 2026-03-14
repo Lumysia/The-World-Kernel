@@ -1,0 +1,226 @@
+# kernel_genesis/vectordb.py
+# ChromaDB vector store implementation for Genesis Engine.
+# Implements TDD-2-Genesis.md Section 4 specifications.
+"""ChromaDB vector store for world knowledge and NPC memories."""
+
+from pathlib import Path
+from typing import Any
+
+import chromadb
+from chromadb.config import Settings
+from chromadb.utils import embedding_functions
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class DocumentChunk(BaseModel):
+    """Document chunk for vector storage."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    chunk_id: str
+    content: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    embedding: list[float] | None = None
+    collection: str
+
+
+COLLECTIONS = [
+    "world_lore",
+    "npc_memories",
+    "dialogue_history",
+    "quest_knowledge",
+    "semantic_objects",
+]
+
+EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-0.6B"
+EMBEDDING_DIMENSIONS = 1024
+EMBEDDING_BATCH_SIZE = 32
+
+HNSW_M = 16
+HNSW_EF_CONSTRUCTION = 200
+
+
+class VectorStore:
+    """ChromaDB vector store for semantic search and retrieval."""
+
+    def __init__(
+        self,
+        persist_directory: str = "chromadb",
+        ephemeral: bool = False,
+    ) -> None:
+        self._persist_directory = persist_directory
+        self._ephemeral = ephemeral
+
+        if ephemeral:
+            self._client = chromadb.Client()
+        else:
+            Path(persist_directory).mkdir(parents=True, exist_ok=True)
+            self._client = chromadb.PersistentClient(
+                path=persist_directory,
+                settings=Settings(anonymized_telemetry=False),
+            )
+
+        self._embedding_function = (
+            embedding_functions.SentenceTransformerEmbeddingFunction(
+                model_name=EMBEDDING_MODEL,
+                device="cpu",
+                normalize_embeddings=True,
+            )
+        )
+
+        self._collections: dict[str, chromadb.Collection] = {}
+        self._initialize_collections()
+
+    def _initialize_collections(self) -> None:
+        """Initialize all required collections with HNSW index."""
+        metadata = {
+            "hnsw:space": "cosine",
+            "hnsw:M": HNSW_M,
+            "hnsw:construction_ef": HNSW_EF_CONSTRUCTION,
+        }
+
+        for collection_name in COLLECTIONS:
+            collection = self._client.get_or_create_collection(
+                name=collection_name,
+                embedding_function=self._embedding_function,  # type: ignore[arg-type]
+                metadata=metadata,
+            )
+            self._collections[collection_name] = collection
+
+    def add_document(
+        self,
+        collection: str,
+        document: str,
+        metadata: dict[str, Any],
+        id: str,
+    ) -> bool:
+        """Add a single document to a collection."""
+        if collection not in self._collections:
+            return False
+
+        try:
+            self._collections[collection].add(
+                documents=[document],
+                metadatas=[metadata],
+                ids=[id],
+            )
+            return True
+        except Exception:
+            return False
+
+    def add_documents(
+        self,
+        collection: str,
+        documents: list[dict[str, Any]],
+    ) -> int:
+        """Add multiple documents to a collection. Returns count added."""
+        if collection not in self._collections or not documents:
+            return 0
+
+        ids = []
+        texts = []
+        metadatas = []
+
+        for doc in documents:
+            if "id" in doc and "document" in doc:
+                ids.append(doc["id"])
+                texts.append(doc["document"])
+                metadatas.append(doc.get("metadata", {}))
+
+        if not ids:
+            return 0
+
+        try:
+            self._collections[collection].add(
+                documents=texts,
+                metadatas=metadatas,
+                ids=ids,
+            )
+            return len(ids)
+        except Exception:
+            return 0
+
+    def query(
+        self,
+        collection: str,
+        query_text: str,
+        n_results: int = 5,
+        filter: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Query a collection for similar documents."""
+        if collection not in self._collections:
+            return []
+
+        try:
+            results = self._collections[collection].query(
+                query_texts=[query_text],
+                n_results=n_results,
+                where=filter,
+            )
+
+            documents = []
+            if results and results.get("ids") and results["ids"][0]:
+                ids = results["ids"][0]
+                # Type assertions for mypy - chromadb returns optional nested lists
+                docs_list = results.get("documents")
+                docs = docs_list[0] if docs_list else []
+                metadatas_list = results.get("metadatas")
+                metadatas = metadatas_list[0] if metadatas_list else []
+                distances_list = results.get("distances")
+                distances = distances_list[0] if distances_list else []
+
+                for i, doc_id in enumerate(ids):
+                    documents.append(
+                        {
+                            "id": doc_id,
+                            "document": docs[i] if docs else None,
+                            "metadata": metadatas[i] if metadatas else {},
+                            "distance": distances[i] if distances else None,
+                        }
+                    )
+
+            return documents
+        except Exception:
+            return []
+
+    def delete_document(self, collection: str, id: str) -> bool:
+        """Delete a document from a collection by ID."""
+        if collection not in self._collections:
+            return False
+
+        try:
+            self._collections[collection].delete(ids=[id])
+            return True
+        except Exception:
+            return False
+
+    def get_collection_stats(self, collection: str) -> dict[str, Any]:
+        """Get statistics for a collection."""
+        if collection not in self._collections:
+            return {"count": 0, "name": collection}
+
+        try:
+            count = self._collections[collection].count()
+            return {
+                "name": collection,
+                "count": count,
+            }
+        except Exception:
+            return {"count": 0, "name": collection}
+
+    def clear_collection(self, collection: str) -> bool:
+        """Clear all documents from a collection."""
+        if collection not in self._collections:
+            return False
+
+        try:
+            all_ids = self._collections[collection].get()["ids"]
+            if all_ids:
+                self._collections[collection].delete(ids=all_ids)
+            return True
+        except Exception:
+            return False
+
+    def get_collection(self, collection: str) -> chromadb.Collection | None:
+        """Get a ChromaDB collection by name."""
+        return self._collections.get(collection)

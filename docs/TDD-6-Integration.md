@@ -34,7 +34,7 @@ The Integration Layer defines the communication protocols, data contracts, and v
 
 | Layer | Authority | Data Ownership |
 |-------|-----------|----------------|
-| **Physical Layer** | Game Engine (Godot) | Position, velocity, collision, physics, rendering, animation state |
+| **Physical Layer** | Game Engine (Godot) | 3D position (x, y, z), velocity, collision, physics, rendering, animation state |
 | **Semantic Layer** | World Kernel | Narrative intent, dialogue, memory, world lore, NPC decisions |
 | **Orchestration Layer** | ProxyWar Validator | Rule enforcement, action validation, rejection handling |
 
@@ -53,13 +53,34 @@ The Integration Layer defines the communication protocols, data contracts, and v
 
 | Principle | Description | Enforcement |
 |-----------|-------------|-------------|
-| **Engine Authority** | Game engine owns all physical/spatial truth | All position/physics data sourced from engine |
+| **Engine Authority** | Game engine owns all physical/spatial truth | All 3D position/physics data sourced from engine (coordinates: x, y, z where y = height) |
 | **Semantic Abstraction** | LLM receives only semantic state summaries | State Providers filter and transform data |
 | **Validation Gate** | All LLM actions pass through ProxyWar | Mandatory validation before execution |
 | **Graceful Degradation** | Fallback behaviors for all failure modes | Pre-scripted responses, cached states |
 | **Offline Operation** | Zero external API dependencies | Localhost-only communication |
 
-### 1.5 Document Dependencies
+### 1.5 Coordinate System
+
+The World Kernel uses a **3D coordinate system** throughout all modules for spatial representation:
+
+| Coordinate | Description | Typical Usage |
+|------------|-------------|---------------|
+| **x** | Horizontal axis (east-west) | World position, movement |
+| **y** | Vertical axis (height) | Elevation, flying, jumping |
+| **z** | Horizontal axis (north-south) | World position, movement |
+
+**Coordinate Representation:**
+- Positions are represented as `tuple[float, float, float]` in Python code
+- The [`Position3D`](../kernel_api/schemas.py) schema defines the coordinate structure
+- NPC positions use `npc_position: tuple[float, float, float]` in [`planner.py`](../kernel_agents/planner.py)
+- Location entities include x, y, z coordinates in [`synthesizer.py`](../kernel_genesis/synthesizer.py)
+
+**Engine Compatibility:**
+- The system is engine-agnostic and supports both 2D and 3D game engines
+- For 2D engines, the y-coordinate can be ignored or used for layering
+- Godot 4.x uses a right-handed coordinate system where y-axis points up
+
+### 1.6 Document Dependencies
 
 | Document | Integration Points |
 |----------|-------------------|

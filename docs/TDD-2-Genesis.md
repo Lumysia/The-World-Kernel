@@ -200,7 +200,7 @@ sequenceDiagram
 | **Token Manager** | Handle tokenization and context window limits | llama-cpp-python |
 | **Stream Handler** | Manage streaming token delivery | FastAPI WebSocket |
 | **Vector Database** | Persist and query vector embeddings | ChromaDB, SQLite |
-| **Embedding Model** | Generate semantic embeddings | bge-large-en-v1.5 |
+| **Embedding Model** | Generate semantic embeddings | Qwen3-Embedding-0.6B |
 | **Directory Watcher** | Monitor knowledge files for changes | watchdog |
 | **Document Ingester** | Process and chunk documents for embedding | File system |
 | **Query Classifier** | Classify incoming queries by type | World context |
@@ -215,20 +215,20 @@ sequenceDiagram
 
 ### 3.1 Model Selection Table
 
-| Criterion | Llama-3.2-3B | Phi-4-mini | Qwen2.5-3B | Selected |
-|-----------|--------------|------------|------------|----------|
-| **Parameter Count** | 3.2B | 3.8B | 3.09B | Llama-3.2-3B |
-| **Context Length** | 128K | 128K | 32K | Llama-3.2-3B |
+| Criterion | Qwen3.5-4B | Phi-4-mini | Qwen2.5-3B | Selected |
+|-----------|------------|------------|------------|----------|
+| **Parameter Count** | 4B | 3.8B | 3.09B | Qwen3.5-4B |
+| **Context Length** | 32K | 128K | 32K | Qwen3.5-4B |
 | **Quantization Support** | Q4_K_M to Q8_0 | Q4_K_M to Q8_0 | Q4_K_M to Q8_0 | All equivalent |
-| **Apple Silicon Optimization** | Excellent Metal | Good Metal | Good Metal | Llama-3.2-3B |
-| **Dialogue Quality** | High | High | Medium | Llama-3.2-3B |
-| **Reasoning Capability** | Strong | Strong | Medium | Llama-3.2-3B |
-| **Instruction Following** | Excellent | Excellent | Good | Llama-3.2-3B |
-| **Model Size Q4_K_M** | ~2.0GB | ~2.4GB | ~1.9GB | Llama-3.2-3B |
-| **Inference Speed** | ~25 tok/s | ~30 tok/s | ~28 tok/s | Phi-4-mini faster |
-| **License** | Llama License | MIT | Apache 2.0 | Depends on use case |
+| **Apple Silicon Optimization** | Good Metal | Good Metal | Good Metal | Qwen3.5-4B |
+| **Dialogue Quality** | High | High | Medium | Qwen3.5-4B |
+| **Reasoning Capability** | Strong | Strong | Medium | Qwen3.5-4B |
+| **Instruction Following** | Excellent | Excellent | Good | Qwen3.5-4B |
+| **Model Size Q4_K_M** | ~2.5GB | ~2.4GB | ~1.9GB | Qwen3.5-4B |
+| **Inference Speed** | ~28 tok/s | ~30 tok/s | ~28 tok/s | Phi-4-mini faster |
+| **License** | Apache 2.0 | MIT | Apache 2.0 | Depends on use case |
 
-**Decision:** Primary model: **Llama-3.2-3B-Instruct** for dialogue and reasoning. Fallback: **Phi-4-mini** for faster inference when latency is critical.
+**Decision:** Primary model: **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** for dialogue and reasoning. This model is optimized for creative NPC interactions and uncensored content generation.
 
 ### 3.2 Quantization Configuration Table
 
@@ -469,7 +469,7 @@ sequenceDiagram
 
 | Parameter | Value | Purpose |
 |-----------|-------|---------|
-| **model_name** | bge-large-en-v1.5 | Embedding model identifier |
+| **model_name** | Qwen/Qwen3-Embedding-0.6B | Embedding model identifier |
 | **dimensions** | 1024 | Embedding vector dimension |
 | **batch_size** | 32 | Documents per embedding batch |
 | **normalize** | True | L2 normalize embeddings |

@@ -200,9 +200,9 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 
 | Model | Parameters | Quantization | Size | Use Case | VRAM Required |
 |-------|------------|--------------|------|----------|---------------|
-| **Llama-3.2-3B-Instruct** | 3B | Q4_K_M | 2.0GB | Fast dialogue, low latency | 4GB |
-| **Llama-3.2-3B-Instruct** | 3B | Q5_K_M | 2.4GB | Balanced quality/speed | 5GB |
-| **Mistral-7B-Instruct-v0.3** | 7B | Q4_K_M | 4.4GB | Primary dialogue model | 6GB |
+| **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** | 4B | Q4_K_M | 2.5GB | Primary dialogue model, uncensored | 5GB |
+| **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** | 4B | Q5_K_M | 3.0GB | Higher quality dialogue | 6GB |
+| **Mistral-7B-Instruct-v0.3** | 7B | Q4_K_M | 4.4GB | Alternative dialogue model | 6GB |
 | **Mistral-7B-Instruct-v0.3** | 7B | Q5_K_M | 5.3GB | Higher quality dialogue | 7GB |
 | **Llama-3.1-8B-Instruct** | 8B | Q4_K_M | 4.9GB | High-quality dialogue | 7GB |
 | **Llama-3.1-8B-Instruct** | 8B | Q5_K_M | 5.8GB | Premium dialogue quality | 8GB |
@@ -226,7 +226,7 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 
 | Model | HuggingFace Repository | Recommended File |
 |-------|------------------------|------------------|
-| **Llama-3.2-3B-Instruct** | `bartowski/Llama-3.2-3B-Instruct-GGUF` | `Llama-3.2-3B-Instruct-Q4_K_M.gguf` |
+| **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** | `HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive` | `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` |
 | **Mistral-7B-Instruct-v0.3** | `bartowski/Mistral-7B-Instruct-v0.3-GGUF` | `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf` |
 | **Llama-3.1-8B-Instruct** | `bartowski/Llama-3.1-8B-Instruct-GGUF` | `Llama-3.1-8B-Instruct-Q4_K_M.gguf` |
 | **Llama-3.1-13B-Instruct** | `bartowski/Llama-3.1-13B-Instruct-GGUF` | `Llama-3.1-13B-Instruct-Q4_K_M.gguf` |
@@ -249,8 +249,8 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 
 | Step | Action | Configuration |
 |------|--------|---------------|
-| 1 | Download embedding model | `sentence-transformers download BAAI/bge-large-en-v1.5` |
-| 2 | Configure model path | `EMBEDDING_MODEL_PATH=./models/embeddings/bge-large-en-v1.5` |
+| 1 | Download embedding model | `sentence-transformers download Qwen/Qwen3-Embedding-0.6B` |
+| 2 | Configure model path | `EMBEDDING_MODEL_PATH=./models/embeddings/Qwen3-Embedding-0.6B` |
 | 3 | Set embedding dimension | `EMBEDDING_DIM=1024` |
 | 4 | Configure batch size | `EMBEDDING_BATCH_SIZE=32` |
 | 5 | Test embedding generation | `python scripts/test_embeddings.py` |
