@@ -660,3 +660,45 @@ class TestQualityGates:
 
         success_rate = success_count / total
         assert success_rate >= 0.99
+
+
+class TestModuleExports:
+    """Tests for module export verification per inter-layer connection fixes."""
+
+    def test_genesis_exports(self) -> None:
+        """Test kernel_genesis exports LLMEngine, VectorStore, WorldSynthesizer."""
+        from kernel_genesis import LLMEngine, VectorStore, WorldSynthesizer
+
+        assert LLMEngine is not None
+        assert VectorStore is not None
+        assert WorldSynthesizer is not None
+
+    def test_agents_exports(self) -> None:
+        """Test kernel_agents exports PersonaLoader, MemoryManager, GoalPlanner."""
+        from kernel_agents import PersonaLoader, MemoryManager, GoalPlanner
+
+        assert PersonaLoader is not None
+        assert MemoryManager is not None
+        assert GoalPlanner is not None
+
+    def test_pcg_exports(self) -> None:
+        """Test kernel_pcg exports TripleExtractor, TerrainGenerator, AffordanceCalculator."""
+        from kernel_pcg import TripleExtractor, TerrainGenerator, AffordanceCalculator
+
+        assert TripleExtractor is not None
+        assert TerrainGenerator is not None
+        assert AffordanceCalculator is not None
+
+    def test_eval_exports(self) -> None:
+        """Test kernel_eval exports NarrativeCoherenceEvaluator, LatencyProfiler, profile_sync, profile_async."""
+        from kernel_eval import (
+            NarrativeCoherenceEvaluator,
+            LatencyProfiler,
+            profile_sync,
+            profile_async,
+        )
+
+        assert NarrativeCoherenceEvaluator is not None
+        assert LatencyProfiler is not None
+        assert profile_sync is not None
+        assert profile_async is not None

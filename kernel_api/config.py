@@ -18,26 +18,21 @@ class ServerConfig:
 
 @dataclass
 class LLMConfig:
-    """LLM inference configuration from environment variables."""
+    """LiteLLM configuration from environment variables."""
 
-    n_ctx: int = 4096
-    n_gpu_layers: int = 0
-    n_threads: int = 4
-    n_batch: int = 512
-    use_mmap: bool = True
-    model_path: Path = field(default_factory=lambda: Path("./models/default.gguf"))
-    fallback_model_path: Path | None = None
-    default_quantization: str = "Q4_K_M"
+    model: str = "openai/gpt-4o"
+    api_key: str | None = None
+    api_base: str | None = None
+    fallback_model: str | None = None
 
 
 @dataclass
 class EmbeddingConfig:
     """Embedding model configuration from environment variables."""
 
-    model_name: str = "Qwen/Qwen3-Embedding-0.6B"
+    model: str = "qwen/qwen3-embedding-4b"
     dimensions: int = 1024
-    batch_size: int = 32
-    device: str = "cpu"
+    batch_size: int = 100
 
 
 @dataclass
@@ -90,7 +85,7 @@ class GOAPConfig:
 class EvalConfig:
     """Evaluation configuration from environment variables."""
 
-    judge_model_path: Path = field(default_factory=lambda: Path("models/default.gguf"))
+    judge_model: str = "openai/gpt-4o"
     multi_pass_count: int = 3
     max_variance_threshold: float = 0.15
 
@@ -134,28 +129,20 @@ def load_server_config() -> ServerConfig:
 
 def load_llm_config() -> LLMConfig:
     """Load LLM configuration from environment variables."""
-    model_path_str = getenv("MODEL_PATH", "./models/default.gguf")
-    fallback_str = getenv("FALLBACK_MODEL_PATH")
-    use_mmap_val = getenv("LLAMA_USE_MMAP", "true")
     return LLMConfig(
-        n_ctx=int(getenv("LLAMA_N_CTX", "4096")),
-        n_gpu_layers=int(getenv("LLAMA_N_GPU_LAYERS", "0")),
-        n_threads=int(getenv("LLAMA_N_THREADS", "4")),
-        n_batch=int(getenv("LLAMA_N_BATCH", "512")),
-        use_mmap=_parse_bool(use_mmap_val),
-        model_path=Path(model_path_str),
-        fallback_model_path=Path(fallback_str) if fallback_str else None,
-        default_quantization=getenv("LLAMA_DEFAULT_QUANTIZATION", "Q4_K_M"),
+        model=getenv("LITELLM_MODEL", "openai/gpt-4o"),
+        api_key=getenv("LITELLM_API_KEY"),
+        api_base=getenv("LITELLM_API_BASE"),
+        fallback_model=getenv("LITELLM_FALLBACK_MODEL"),
     )
 
 
 def load_embedding_config() -> EmbeddingConfig:
     """Load embedding configuration from environment variables."""
     return EmbeddingConfig(
-        model_name=getenv("EMBEDDING_MODEL", "Qwen/Qwen3-Embedding-0.6B"),
+        model=getenv("LITELLM_EMBEDDING_MODEL", "qwen/qwen3-embedding-4b"),
         dimensions=int(getenv("EMBEDDING_DIMENSIONS", "1024")),
-        batch_size=int(getenv("EMBEDDING_BATCH_SIZE", "32")),
-        device=getenv("EMBEDDING_DEVICE", "cpu"),
+        batch_size=int(getenv("EMBEDDING_BATCH_SIZE", "100")),
     )
 
 
@@ -208,9 +195,8 @@ def load_goap_config() -> GOAPConfig:
 
 def load_eval_config() -> EvalConfig:
     """Load evaluation configuration from environment variables."""
-    default_judge_path = "models/default.gguf"
     return EvalConfig(
-        judge_model_path=Path(getenv("JUDGE_MODEL_PATH", default_judge_path)),
+        judge_model=getenv("JUDGE_MODEL", "openai/gpt-4o"),
         multi_pass_count=int(getenv("EVAL_MULTI_PASS_COUNT", "3")),
         max_variance_threshold=float(getenv("EVAL_MAX_VARIANCE_THRESHOLD", "0.15")),
     )

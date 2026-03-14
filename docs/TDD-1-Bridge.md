@@ -196,13 +196,17 @@ sequenceDiagram
 
 | Endpoint | Method | Purpose | Request Schema | Response Schema |
 |----------|--------|---------|----------------|-----------------|
-| `POST /api/v1/dialogue` | POST | Generate NPC dialogue response | DialogueRequest | DialogueResponse |
+| `POST /api/v1/dialogue/async` | POST | Submit async dialogue task | DialogueRequest | AsyncDialogueResponse |
+| `GET /api/v1/tasks/{task_id}` | GET | Query task status/result | None | TaskStatusResponse |
+| `GET /api/v1/tasks/{task_id}/stream` | GET | SSE streaming for task | None | text/event-stream |
 | `POST /api/v1/action` | POST | Submit action intent for validation | ActionRequest | ActionResponse |
 | `GET /api/v1/state/{entity_id}` | GET | Retrieve current entity state | None | EntityStateResponse |
 | `POST /api/v1/checkpoint` | POST | Trigger manual checkpoint | CheckpointRequest | CheckpointResponse |
 | `GET /api/v1/health` | GET | Health check endpoint | None | HealthResponse |
 
-#### 3.1.1 Endpoint Detail: POST /api/v1/dialogue
+#### 3.1.1 Endpoint Detail: POST /api/v1/dialogue/async
+
+**Purpose:** Submit dialogue generation task and receive task_id immediately (async delegation pattern).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -211,12 +215,17 @@ sequenceDiagram
 | player_input | string | Yes | Player dialogue input |
 | context | WorldContext | No | Additional world context |
 | **Response Body** | | | |
-| dialogue | string | - | Generated dialogue text |
-| tokens_generated | integer | - | Number of tokens generated |
-| latency_ms | integer | - | Generation latency in milliseconds |
-| fallback_used | boolean | - | Whether fallback was triggered |
+| task_id | string | - | Unique task identifier (UUID4) |
+| status | TaskStatus | - | Initial status - PENDING |
+| created_at | datetime | - | Task creation timestamp |
+| estimated_duration_ms | integer | - | Estimated completion time |
 
-#### 3.1.2 Endpoint Detail: POST /api/v1/action
+**HTTP Status Codes:**
+- `202 Accepted` - Task created and queued successfully
+- `400 Bad Request` - Invalid request schema
+- `503 Service Unavailable` - Task queue full
+
+#### 3.1.4 Endpoint Detail: POST /api/v1/action
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -230,7 +239,7 @@ sequenceDiagram
 | fallback_action | FallbackAction | conditional | Fallback if rejected |
 | execution_id | string | - | Unique execution identifier |
 
-#### 3.1.3 Endpoint Detail: GET /api/v1/state/{entity_id}
+#### 3.1.5 Endpoint Detail: GET /api/v1/state/{entity_id}
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -246,7 +255,7 @@ sequenceDiagram
 | visible_entities | VisibleEntities | conditional | Visible entities if requested |
 | timestamp | string | - | State timestamp ISO 8601 |
 
-#### 3.1.4 Endpoint Detail: POST /api/v1/checkpoint
+#### 3.1.6 Endpoint Detail: POST /api/v1/checkpoint
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -260,7 +269,7 @@ sequenceDiagram
 | estimated_size_bytes | integer | - | Estimated checkpoint size |
 | created_at | string | - | Creation timestamp ISO 8601 |
 
-#### 3.1.5 Endpoint Detail: GET /api/v1/health
+#### 3.1.7 Endpoint Detail: GET /api/v1/health
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -273,6 +282,55 @@ sequenceDiagram
 
 ---
 
+#### 3.1.2 Endpoint Detail: GET /api/v1/tasks/{task_id}
+
+**Purpose:** Query task status and retrieve result when completed.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| **Path Parameters** | | | |
+| task_id | string | Yes | Task identifier from POST /dialogue/async |
+| **Response Body** | | | |
+| task_id | string | - | Task identifier |
+| status | TaskStatus | - | Current status: PENDING, RUNNING, COMPLETED, FAILED, CANCELLED |
+| created_at | datetime | - | Creation timestamp |
+| completed_at | datetime | No | Completion timestamp if done |
+| result | DialogueResponse | No | Final result if completed |
+| error | ErrorInfo | No | Error details if failed |
+| progress | ProgressInfo | No | Current progress if running |
+
+**HTTP Status Codes:**
+- `200 OK` - Task found, status returned
+- `404 Not Found` - Task ID does not exist
+- `410 Gone` - Task expired and was cleaned up
+
+#### 3.1.3 Endpoint Detail: GET /api/v1/tasks/{task_id}/stream
+
+**Purpose:** Server-Sent Events (SSE) streaming for clients without WebSocket support.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| **Path Parameters** | | | |
+| task_id | string | Yes | Task identifier |
+| **Response** | | | |
+| Content-Type | text/event-stream | - | SSE stream format |
+| **Event Types** | | | |
+| token | StreamingTokenEvent | - | Single token generated |
+| status | TaskStatusEvent | - | Status change event |
+| complete | TaskCompleteEvent | - | Task finished |
+| error | TaskErrorEvent | - | Error occurred |
+
+**SSE Event Format:**
+```
+event: token
+data: {"token": "Hello", "token_index": 0, "is_final": false}
+
+event: complete
+data: {"task_id": "abc123", "status": "completed"}
+```
+
+---
+
 ### 3.2 WebSocket Events
 
 | Event | Direction | Payload Schema | Purpose |
@@ -281,6 +339,11 @@ sequenceDiagram
 | `dialogue_stream` | Server → Client | DialogueStreamPayload | Streaming dialogue tokens |
 | `action_validated` | Server → Client | ActionValidatedPayload | ProxyWar validation result |
 | `checkpoint_complete` | Server → Client | CheckpointCompletePayload | Checkpoint completion notification |
+| `subscribe` | Client → Server | TaskSubscribePayload | Subscribe to task updates |
+| `subscribed` | Server → Client | TaskSubscribedPayload | Subscription confirmation |
+| `unsubscribe` | Client → Server | TaskUnsubscribePayload | Unsubscribe from task |
+| `task_token` | Server → Client | TaskTokenPayload | Streaming token for async task |
+| `task_complete` | Server → Client | TaskCompletePayload | Task completion notification |
 | `error` | Server → Client | ErrorPayload | Error notification |
 | `ping` | Client → Server | PingPayload | Connection keepalive |
 | `pong` | Server → Client | PongPayload | Keepalive response |
@@ -317,6 +380,58 @@ sequenceDiagram
 | validation_result | ValidationResult | Detailed validation outcome |
 | fallback_applied | boolean | Whether fallback was applied |
 | timestamp | string | ISO 8601 timestamp |
+
+#### 3.2.4 Event Detail: subscribe (Task Subscription)
+
+**Purpose:** Client subscribes to receive streaming updates for a specific async task.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| event | string | Event name - subscribe |
+| task_id | string | Task identifier to subscribe to |
+
+#### 3.2.5 Event Detail: subscribed (Subscription Confirmation)
+
+**Purpose:** Server confirms successful subscription to task updates.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| event | string | Event name - subscribed |
+| task_id | string | Confirmed task identifier |
+
+#### 3.2.6 Event Detail: task_token (Streaming Token)
+
+**Purpose:** Server streams individual tokens from async task execution.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| event | string | Event name - task_token |
+| task_id | string | Task identifier |
+| token | string | Generated token text |
+| token_index | integer | Token position in stream |
+| is_final | boolean | Final token flag |
+| dialogue_id | string | Dialogue session identifier |
+
+#### 3.2.7 Event Detail: task_complete (Task Completion)
+
+**Purpose:** Server notifies task completion with final result.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| event | string | Event name - task_complete |
+| task_id | string | Task identifier |
+| status | TaskStatus | Final status: COMPLETED, FAILED, or CANCELLED |
+| result | DialogueResponse | Final result if completed |
+| error | ErrorInfo | Error details if failed |
+
+#### 3.2.8 Event Detail: unsubscribe (Task Unsubscription)
+
+**Purpose:** Client unsubscribes from task updates.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| event | string | Event name - unsubscribe |
+| task_id | string | Task identifier to unsubscribe from |
 
 ---
 
@@ -439,6 +554,65 @@ class PlayerPosition(BaseModel):
 | use_item | item_id | string | Item to use |
 | craft | recipe_id | string | Crafting recipe |
 
+#### 3.3.6 Async Task Models
+
+**TaskStatus Enum:**
+
+| Status | Description |
+|--------|-------------|
+| PENDING | Task created, waiting for execution |
+| RUNNING | Task currently executing |
+| COMPLETED | Task finished successfully |
+| FAILED | Task execution failed |
+| CANCELLED | Task was cancelled |
+
+**TaskType Enum:**
+
+| Type | Description |
+|------|-------------|
+| DIALOGUE | Dialogue generation task |
+| ACTION | Action processing task |
+| GENERATION | Content generation task |
+
+**AsyncDialogueResponse Model:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| task_id | string | - | Unique task identifier (UUID4) |
+| status | TaskStatus | - | Initial status - PENDING |
+| created_at | datetime | - | Task creation timestamp |
+| estimated_duration_ms | integer | - | Estimated completion time (default: 1500) |
+
+**TaskStatusResponse Model:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| task_id | string | - | Task identifier |
+| status | TaskStatus | - | Current task status |
+| created_at | datetime | - | Creation timestamp |
+| completed_at | datetime | No | Completion timestamp if done |
+| result | DialogueResponse | No | Final result if completed |
+| error | ErrorInfo | No | Error details if failed |
+| progress | ProgressInfo | No | Current progress if running |
+
+**ProgressInfo Model:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| tokens_generated | integer | - | Number of tokens generated so far |
+| estimated_total_tokens | integer | - | Estimated total tokens |
+| percent_complete | float | - | Completion percentage (0.0-100.0) |
+| current_stage | string | - | Current processing stage description |
+
+**ErrorInfo Model:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| error_code | string | - | Error code identifier |
+| message | string | - | Human-readable error message |
+| details | dict | No | Additional error context |
+| retryable | boolean | - | Whether operation can be retried |
+
 ---
 
 ### 3.4 Constants & Enumerations
@@ -468,6 +642,11 @@ class PlayerPosition(BaseModel):
 | WS_DIALOGUE_STREAM | dialogue_stream | Streaming dialogue token |
 | WS_ACTION_VALIDATED | action_validated | Validation result message |
 | WS_CHECKPOINT_COMPLETE | checkpoint_complete | Checkpoint notification |
+| WS_SUBSCRIBE | subscribe | Task subscription request |
+| WS_SUBSCRIBED | subscribed | Task subscription confirmation |
+| WS_UNSUBSCRIBE | unsubscribe | Task unsubscription request |
+| WS_TASK_TOKEN | task_token | Async task streaming token |
+| WS_TASK_COMPLETE | task_complete | Async task completion notification |
 | WS_ERROR | error | Error notification |
 | WS_PING | ping | Connection keepalive ping |
 | WS_PONG | pong | Keepalive response |
@@ -497,6 +676,12 @@ class PlayerPosition(BaseModel):
 | ERR_INVALID_ENTITY | E008 | Entity not found |
 | ERR_INVALID_ACTION | E009 | Action type not recognized |
 | ERR_STATE_MISMATCH | E010 | State version conflict |
+| ERR_TASK_NOT_FOUND | E101 | Task ID does not exist |
+| ERR_TASK_EXPIRED | E102 | Task expired and cleaned up |
+| ERR_TASK_COMPLETED | E103 | Task already completed |
+| ERR_QUEUE_FULL | E104 | Task queue at capacity |
+| ERR_TASK_FAILED | E105 | Task execution failed |
+| ERR_INVALID_SUBSCRIPTION | E106 | Invalid task subscription |
 
 #### 3.4.5 Checkpoint Types
 
@@ -596,7 +781,150 @@ sequenceDiagram
 | data | dict | Additional validation data |
 | fallback_hint | string | Suggested fallback action |
 
-### 4.3 Async Checkpointing Flow
+### 4.3 Async Task Delegation Flow
+
+The async task delegation pattern enables non-blocking dialogue generation by returning a task_id immediately and processing in the background.
+
+#### 4.3.1 Task Lifecycle State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: create_task
+    PENDING --> RUNNING: worker picks up
+    PENDING --> CANCELLED: cancel_task
+    RUNNING --> COMPLETED: success
+    RUNNING --> FAILED: exception
+    RUNNING --> CANCELLED: cancel_task
+    COMPLETED --> [*]
+    FAILED --> [*]
+    CANCELLED --> [*]
+```
+
+#### 4.3.2 REST Polling Flow
+
+```mermaid
+sequenceDiagram
+    participant GE as Game Engine
+    participant REST as REST API
+    participant TM as TaskManager
+    participant DS as DialogueService
+    participant LLM as LLMEngine
+    
+    Note over GE,LLM: Task Submission
+    GE->>REST: POST /dialogue/async
+    REST->>TM: create_task
+    TM->>TM: Generate task_id (UUID4)
+    TM->>TM: Store PENDING record
+    TM->>TM: Queue background task
+    TM-->>REST: task_id
+    REST-->>GE: 202 Accepted + task_id
+    
+    Note over GE,LLM: Background Execution
+    TM->>DS: _execute_task (async)
+    DS->>LLM: generate with stream=True
+    LLM-->>DS: token 1
+    DS->>TM: Store progress
+    LLM-->>DS: token 2
+    DS->>TM: Store progress
+    LLM-->>DS: final token
+    DS->>TM: Store COMPLETED + result
+    
+    Note over GE,LLM: Status Polling
+    GE->>REST: GET /tasks/task_id
+    REST->>TM: get_status
+    TM-->>REST: TaskRecord
+    REST-->>GE: 200 OK + status
+```
+
+#### 4.3.3 WebSocket Streaming Flow
+
+```mermaid
+sequenceDiagram
+    participant GE as Game Engine
+    participant WS as WebSocket
+    participant TM as TaskManager
+    participant SUB as SubscriptionManager
+    participant DS as DialogueService
+    participant LLM as LLMEngine
+    
+    Note over GE,LLM: WebSocket Connection
+    GE->>WS: Connect ws://localhost:8000/ws
+    WS-->>GE: Connection Accepted
+    
+    Note over GE,LLM: Task Submission
+    GE->>REST: POST /dialogue/async
+    REST->>TM: create_task
+    TM-->>REST: task_id
+    REST-->>GE: 202 Accepted + task_id
+    
+    Note over GE,LLM: WebSocket Subscription
+    GE->>WS: {"event": "subscribe", "task_id": "..."}
+    WS->>SUB: subscribe
+    SUB-->>WS: subscribed
+    WS-->>GE: {"event": "subscribed", "task_id": "..."}
+    
+    Note over GE,LLM: Streaming Execution
+    TM->>DS: _execute_task
+    DS->>LLM: generate with stream=True
+    LLM-->>DS: token 1
+    DS->>TM: _broadcast_token
+    TM->>SUB: broadcast_token
+    SUB-->>GE: task_token event
+    LLM-->>DS: token 2
+    DS->>TM: _broadcast_token
+    TM->>SUB: broadcast_token
+    SUB-->>GE: task_token event
+    LLM-->>DS: final token
+    DS->>TM: Store COMPLETED
+    TM->>SUB: broadcast_complete
+    SUB-->>GE: task_complete event
+```
+
+#### 4.3.4 Dual Mode Operation
+
+The system supports simultaneous REST polling and WebSocket streaming for the same task:
+
+```mermaid
+sequenceDiagram
+    participant GE as Game Engine
+    participant REST as REST API
+    participant WS as WebSocket
+    participant TM as TaskManager
+    participant SUB as SubscriptionManager
+    
+    Note over GE,SUB: Engine can use both channels
+    
+    GE->>REST: POST /dialogue/async
+    REST->>TM: create_task
+    TM-->>REST: task_id
+    REST-->>GE: 202 + task_id
+    
+    par WebSocket Streaming
+        GE->>WS: subscribe task_id
+        WS->>SUB: subscribe
+        WS-->>GE: subscribed
+        SUB-->>GE: task_token events
+        SUB-->>GE: task_complete event
+    and REST Polling
+        GE->>REST: GET /tasks/task_id
+        REST-->>GE: status: RUNNING
+        GE->>REST: GET /tasks/task_id
+        REST-->>GE: status: COMPLETED + result
+    end
+```
+
+#### 4.3.5 TaskManager Interface
+
+| Method | Parameters | Returns | Description |
+|--------|------------|---------|-------------|
+| create_task | task_type, request | task_id | Create new task, return ID immediately |
+| get_status | task_id | TaskRecord | Query current task status |
+| get_result | task_id | DialogueResponse | Get final result if completed |
+| cancel_task | task_id | bool | Cancel pending or running task |
+| subscribe_websocket | task_id, websocket | None | Register WebSocket for streaming |
+| unsubscribe_websocket | task_id, websocket | None | Remove WebSocket subscription |
+
+### 4.4 Async Checkpointing Flow
 
 ```mermaid
 flowchart TB
@@ -770,7 +1098,7 @@ The Bridge simulates kernel-accelerated I/O patterns using Python 3.13 asyncio c
 
 | Endpoint | Rate Limit | Burst | Strategy |
 |----------|------------|-------|----------|
-| POST /api/v1/dialogue | 10/second | 20 | Token bucket |
+| POST /api/v1/dialogue/async | 10/second | 20 | Token bucket |
 | POST /api/v1/action | 30/second | 50 | Token bucket |
 | GET /api/v1/state/{id} | 100/second | 150 | Sliding window |
 | POST /api/v1/checkpoint | 1/minute | 3 | Fixed window |

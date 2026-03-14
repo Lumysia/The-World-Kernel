@@ -2,6 +2,7 @@
 # Genesis Engine - LLM inference, vector storage, and world generation.
 """Genesis Engine module for The World Kernel."""
 
+from kernel_genesis.inference import LLMEngine
 from kernel_genesis.schemas import (
     BiomeType,
     EventEntity,
@@ -16,6 +17,8 @@ from kernel_genesis.schemas import (
     Rarity,
     StreamingToken,
 )
+from kernel_genesis.synthesizer import WorldSynthesizer
+from kernel_genesis.vectordb import VectorStore
 
 __all__ = [
     "BiomeType",
@@ -26,8 +29,11 @@ __all__ = [
     "InferenceResponse",
     "ItemEntity",
     "ItemType",
+    "LLMEngine",
     "LocationEntity",
     "NPCEntity",
     "Rarity",
     "StreamingToken",
+    "VectorStore",
+    "WorldSynthesizer",
 ]

@@ -1750,3 +1750,78 @@ class TestReplanTrigger:
         assert ReplanTrigger.GOAL_COMPLETED.value == "RP-010"
         assert ReplanTrigger.GOAL_FAILED.value == "RP-011"
         assert ReplanTrigger.EXTERNAL_INTERVENTION.value == "RP-012"
+
+
+class TestInterLayerDataFlow:
+    """Tests for inter-layer data flow verification per connection fixes."""
+
+    def test_goal_planner_uses_correct_npc_id(self) -> None:
+        """Test that GoalPlanner uses the passed npc_id, not a generated one."""
+        from kernel_agents.planner import GoalPlanner
+        from uuid import uuid4
+
+        planner = GoalPlanner()
+        npc_id = uuid4()
+        goals = planner.generate_goals(npc_id=npc_id, context={}, memory=[])
+
+        for goal in goals:
+            assert goal.npc_id == npc_id
+
+    def test_goal_planner_npc_id_in_plan(self) -> None:
+        """Test that ActionPlan uses correct npc_id from goal."""
+        from kernel_agents.planner import GoalPlanner
+        from kernel_agents.schemas import Goal, GoalType, GoalStatus
+        from uuid import uuid4
+
+        planner = GoalPlanner()
+        npc_id = uuid4()
+        goal = Goal(
+            goal_id=uuid4(),
+            npc_id=npc_id,
+            description="Test description",
+            goal_type=GoalType.ACHIEVE,
+            status=GoalStatus.ACTIVE,
+            priority=1,
+            success_conditions=[],
+            source="test",
+        )
+
+        plan = planner.create_plan(goal, {"npc_position": (0.0, 0.0, 0.0)})
+
+        assert plan.npc_id == npc_id
+
+    def test_persona_memory_seeds_method_exists(self) -> None:
+        """Test that PersonaLoader has pass_memory_seeds method."""
+        from kernel_agents.persona import PersonaLoader
+
+        loader = PersonaLoader()
+        assert hasattr(loader, "pass_memory_seeds")
+        assert callable(loader.pass_memory_seeds)
+
+    def test_persona_memory_seeds_with_mock(self) -> None:
+        """Test that memory seeds can be passed from PersonaLoader to MemoryManager."""
+        from kernel_agents.persona import PersonaLoader
+        from kernel_agents.schemas import NPCProfile
+        from uuid import uuid4
+        from unittest.mock import MagicMock
+        from datetime import datetime, timezone
+
+        loader = PersonaLoader()
+        npc_id = uuid4()
+
+        profile = NPCProfile(
+            profile_id=npc_id,
+            profile_version="1.0.0",
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
+            name="Test NPC",
+            species="human",
+            age=30,
+            occupation="Test Occupation",
+            history=[{"event": "Born in village", "impact": 0.5}],
+        )
+
+        mock_memory_manager = MagicMock()
+        loader.pass_memory_seeds(profile, mock_memory_manager, npc_id)
+
+        mock_memory_manager.add_memory.assert_called()

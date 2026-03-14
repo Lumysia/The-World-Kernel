@@ -23,6 +23,7 @@ from kernel_api.schemas import (
 if TYPE_CHECKING:
     from kernel_genesis.inference import LLMEngine
     from kernel_genesis.vectordb import VectorStore
+    from kernel_api.manager import TaskManager
     from kernel_api.proxywar import ProxyWarValidator
 
 
@@ -116,16 +117,17 @@ class DialogueService:
             request_id=str(uuid4()),
         )
 
+        # Use synchronous generate method
         response = self._llm_engine.generate(inference_request)
-
         generated_text = response.generated_text.strip()
         emotion = self._extract_emotion(generated_text)
+        latency_ms = (datetime.now(timezone.utc) - start_time).total_seconds() * 1000
 
         return DialogueResponse(
             npc_id=request.npc_id,
             response_text=generated_text,
             emotion=emotion,
-            latency_ms=float(response.latency_ms),
+            latency_ms=latency_ms,
         )
 
     def _build_dialogue_prompt(
@@ -333,12 +335,19 @@ class HealthService:
 
 def get_dialogue_service() -> DialogueService:
     """Dependency injection provider for DialogueService."""
-    return DialogueService()
+    from kernel_genesis import LLMEngine, VectorStore
+
+    llm_engine = LLMEngine()
+    vector_store = VectorStore()
+    return DialogueService(llm_engine=llm_engine, vector_store=vector_store)
 
 
 def get_action_service() -> ActionService:
     """Dependency injection provider for ActionService."""
-    return ActionService()
+    from kernel_api.proxywar import ProxyWarValidator
+
+    validator = ProxyWarValidator()
+    return ActionService(validator=validator)
 
 
 def get_state_service() -> StateService:
@@ -354,3 +363,16 @@ def get_checkpoint_service() -> CheckpointService:
 def get_health_service() -> HealthService:
     """Dependency injection provider for HealthService."""
     return HealthService(datetime.now(timezone.utc))
+
+
+_task_manager: TaskManager | None = None
+
+
+def get_task_manager() -> TaskManager:
+    """Dependency injection provider for TaskManager (singleton)."""
+    global _task_manager
+    if _task_manager is None:
+        from kernel_api.manager import TaskManager
+
+        _task_manager = TaskManager()
+    return _task_manager

@@ -9,10 +9,25 @@ import logging
 from datetime import UTC, datetime
 from typing import Any, Optional
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
+from kernel_api.manager import TaskManager
+from kernel_api.subscription import TaskSubscriptionHandler
+
 logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+subscription_handler: TaskSubscriptionHandler | None = None
+
+
+def get_subscription_handler() -> TaskSubscriptionHandler:
+    """Get or create the singleton TaskSubscriptionHandler."""
+    global subscription_handler
+    if subscription_handler is None:
+        subscription_handler = TaskSubscriptionHandler(TaskManager())
+    return subscription_handler
 
 
 class StateUpdatePayload(BaseModel):
@@ -291,3 +306,10 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     except Exception as e:
         logger.error("WebSocket error: %s", e)
         await manager.disconnect(websocket)
+
+
+@router.websocket("")
+async def task_websocket_endpoint(websocket: WebSocket) -> None:
+    """WebSocket endpoint for task subscription streaming."""
+    handler = get_subscription_handler()
+    await handler.handle_connection(websocket)

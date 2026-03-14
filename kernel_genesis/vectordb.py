@@ -7,11 +7,44 @@ from pathlib import Path
 from typing import Any
 
 import chromadb
+import litellm
+import numpy as np
+from chromadb.api.types import EmbeddingFunction
 from chromadb.config import Settings
-from chromadb.utils import embedding_functions
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from kernel_api.config import load_chromadb_config, load_embedding_config
+
+
+class LiteLLMEmbeddingFunction(EmbeddingFunction):
+    """Custom embedding function using LiteLLM's unified embedding API."""
+
+    def __init__(self, model: str = "qwen/qwen3-embedding-4b"):
+        self._model = model
+
+    def __call__(self, texts: list[str]) -> list[NDArray[Any]]:
+        response = litellm.embedding(
+            model=self._model,
+            input=texts,
+        )
+        return [np.array(data["embedding"], dtype=np.float32) for data in response.data]
+
+    @staticmethod
+    def name() -> str:
+        """Return the name of the embedding function for ChromaDB."""
+        return "litellm"
+
+    def get_config(self) -> dict[str, Any]:
+        """Return the configuration for the embedding function for ChromaDB."""
+        return {"model": self._model}
+
+    @staticmethod
+    def build_from_config(config: dict[str, Any]) -> "LiteLLMEmbeddingFunction":
+        """Build an instance from a configuration dictionary for ChromaDB."""
+        return LiteLLMEmbeddingFunction(
+            model=config.get("model", "qwen/qwen3-embedding-4b")
+        )
 
 
 class DocumentChunk(BaseModel):
@@ -35,7 +68,7 @@ COLLECTIONS = [
 ]
 
 _embedding_config = load_embedding_config()
-EMBEDDING_MODEL = _embedding_config.model_name
+EMBEDDING_MODEL = _embedding_config.model
 EMBEDDING_DIMENSIONS = _embedding_config.dimensions
 EMBEDDING_BATCH_SIZE = _embedding_config.batch_size
 
@@ -67,12 +100,8 @@ class VectorStore:
                 settings=Settings(anonymized_telemetry=False),
             )
 
-        self._embedding_function = (
-            embedding_functions.SentenceTransformerEmbeddingFunction(
-                model_name=embedding_config.model_name,
-                device=embedding_config.device,
-                normalize_embeddings=True,
-            )
+        self._embedding_function = LiteLLMEmbeddingFunction(
+            model=embedding_config.model,
         )
 
         self._collections: dict[str, chromadb.Collection] = {}

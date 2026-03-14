@@ -12,7 +12,7 @@
 
 1. [Executive Summary](#1-executive-summary)
 2. [Architectural Overview](#2-architectural-overview)
-3. [GGUF Inference Engine](#3-gguf-inference-engine)
+3. [LiteLLM Inference Engine](#3-litellm-inference-engine)
 4. [ChromaDB Infrastructure](#4-chromadb-infrastructure)
 5. [Agentic RAG Routing](#5-agentic-rag-routing)
 6. [World Bible Synthesizer](#6-world-bible-synthesizer)
@@ -25,13 +25,13 @@
 
 ### 1.1 Module Purpose
 
-**The Genesis Engine** (`kernel_genesis`) is the foundational intelligence layer of The World Kernel, responsible for all LLM inference operations, world knowledge storage, and context retrieval. It implements a local-first architecture that ensures zero API costs and complete offline operation while maintaining sub-1.5-second dialogue response latency.
+**The Genesis Engine** (`kernel_genesis`) is the foundational intelligence layer of The World Kernel, responsible for all LLM inference operations, world knowledge storage, and context retrieval. It uses LiteLLM to provide a unified interface for multiple LLM providers, supporting both local models (via Ollama) and cloud APIs (OpenAI, Anthropic, etc.) while maintaining sub-1.5-second dialogue response latency.
 
 ### 1.2 Key Responsibilities
 
 | Responsibility | Description | Priority |
 |----------------|-------------|----------|
-| **Local LLM Inference** | Execute quantized GGUF models via llama.cpp bindings for NPC dialogue and world generation | Critical |
+| **LLM Inference** | Execute LLM inference via LiteLLM for NPC dialogue and world generation | Critical |
 | **Vector Knowledge Storage** | Maintain ChromaDB collections for world lore, NPC memories, and semantic objects | Critical |
 | **Context Retrieval** | Implement Agentic RAG pipeline for dynamic context assembly based on gameplay state | Critical |
 | **World Bible Generation** | Synthesize offline world content including factions, biomes, and history | High |
@@ -53,9 +53,9 @@
 |------------|---------------|-----------|
 | **Inference Latency** | <800ms token generation | Real-time dialogue requirement |
 | **Embedding Latency** | <50ms per query | Context retrieval budget |
-| **Memory Footprint** | <16GB total | Consumer hardware constraint |
-| **Offline Operation** | 100% local execution | Zero external dependencies |
-| **Model Format** | GGUF quantized | Memory efficiency and fast loading |
+| **Memory Footprint** | Variable by provider | Lower for cloud APIs, higher for local models |
+| **Provider Flexibility** | Multiple providers | Support OpenAI, Anthropic, Ollama, etc. |
+| **Model Configuration** | LiteLLM model strings | e.g., `openai/gpt-4`, `ollama/llama3` |
 
 ### 1.5 Gap Resolution
 
@@ -81,16 +81,16 @@ graph TB
     subgraph Genesis[kernel_genesis - Genesis Engine]
         direction TB
         
-        subgraph Inference[GGUF Inference Engine]
-            LLM[llama-cpp-python]
-            MODEL[Model Loader]
+        subgraph Inference[LiteLLM Inference Engine]
+            LLM[LiteLLM Client]
+            MODEL[Model Config]
             TOKEN[Token Manager]
             STREAM[Stream Handler]
         end
         
         subgraph VectorStore[ChromaDB Infrastructure]
             VDB[Vector Database]
-            EMBED[bge-large-en-v1.5]
+            EMBED[LiteLLM Embedding]
             WATCH[Directory Watcher]
             INGEST[Document Ingester]
         end
@@ -195,12 +195,12 @@ sequenceDiagram
 
 | Component | Primary Function | Dependencies |
 |-----------|-----------------|--------------|
-| **GGUF Inference Engine** | Execute local LLM inference with streaming support | Model weights, Token manager |
-| **Model Loader** | Load and manage quantized GGUF models | File system, GPU/Metal backend |
-| **Token Manager** | Handle tokenization and context window limits | llama-cpp-python |
+| **LiteLLM Inference Engine** | Execute LLM inference with streaming support | Model configuration, Token manager |
+| **Model Config** | Manage model selection and API keys | Environment variables, config files |
+| **Token Manager** | Handle tokenization and context window limits | LiteLLM |
 | **Stream Handler** | Manage streaming token delivery | FastAPI WebSocket |
 | **Vector Database** | Persist and query vector embeddings | ChromaDB, SQLite |
-| **Embedding Model** | Generate semantic embeddings | Qwen3-Embedding-0.6B |
+| **Embedding Model** | Generate semantic embeddings | LiteLLM (openai/text-embedding-3-small) |
 | **Directory Watcher** | Monitor knowledge files for changes | watchdog |
 | **Document Ingester** | Process and chunk documents for embedding | File system |
 | **Query Classifier** | Classify incoming queries by type | World context |
@@ -211,53 +211,53 @@ sequenceDiagram
 
 ---
 
-## 3. GGUF Inference Engine
+## 3. LiteLLM Inference Engine
 
 ### 3.1 Model Selection Table
 
-| Criterion | Qwen3.5-4B | Phi-4-mini | Qwen2.5-3B | Selected |
-|-----------|------------|------------|------------|----------|
-| **Parameter Count** | 4B | 3.8B | 3.09B | Qwen3.5-4B |
-| **Context Length** | 32K | 128K | 32K | Qwen3.5-4B |
-| **Quantization Support** | Q4_K_M to Q8_0 | Q4_K_M to Q8_0 | Q4_K_M to Q8_0 | All equivalent |
-| **Apple Silicon Optimization** | Good Metal | Good Metal | Good Metal | Qwen3.5-4B |
-| **Dialogue Quality** | High | High | Medium | Qwen3.5-4B |
-| **Reasoning Capability** | Strong | Strong | Medium | Qwen3.5-4B |
-| **Instruction Following** | Excellent | Excellent | Good | Qwen3.5-4B |
-| **Model Size Q4_K_M** | ~2.5GB | ~2.4GB | ~1.9GB | Qwen3.5-4B |
-| **Inference Speed** | ~28 tok/s | ~30 tok/s | ~28 tok/s | Phi-4-mini faster |
-| **License** | Apache 2.0 | MIT | Apache 2.0 | Depends on use case |
+| Criterion | openai/gpt-4o | anthropic/claude-3 | ollama/llama3 | Selected |
+|-----------|---------------|-------------------|---------------|----------|
+| **Provider** | OpenAI | Anthropic | Local (Ollama) | All supported |
+| **Context Length** | 128K | 200K | 8K-128K | Depends on model |
+| **Dialogue Quality** | Excellent | Excellent | Good | All viable |
+| **Reasoning Capability** | Strong | Strong | Medium | Depends on use case |
+| **Instruction Following** | Excellent | Excellent | Good | All viable |
+| **Latency** | ~500ms | ~600ms | ~300-800ms | Local faster for small models |
+| **Cost** | Per-token | Per-token | Free (local) | Local for cost savings |
+| **Privacy** | Cloud | Cloud | Local | Local for privacy |
+| **License** | OpenAI Terms | Anthropic Terms | Open source | Depends on use case |
 
-**Decision:** Primary model: **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** for dialogue and reasoning. This model is optimized for creative NPC interactions and uncensored content generation.
+**Decision:** Primary model configuration supports multiple providers:
+- **Cloud (default):** `openai/gpt-4o` or `anthropic/claude-3-sonnet` for high-quality dialogue
+- **Local:** `ollama/llama3` or `ollama/qwen2.5` for offline/cost-sensitive deployments
+- **Fallback:** Configure fallback chain in LiteLLM for reliability
 
-### 3.2 Quantization Configuration Table
-
-| Quantization | Model Size | Quality Score | Latency | Recommended Use |
-|--------------|------------|---------------|---------|-----------------|
-| **Q4_K_M** | ~2.0GB | 0.92 | ~25 tok/s | Primary production use - best balance |
-| **Q5_K_M** | ~2.4GB | 0.95 | ~20 tok/s | High-quality dialogue generation |
-| **Q6_K** | ~2.8GB | 0.97 | ~15 tok/s | World Bible generation - offline only |
-| **Q8_0** | ~3.2GB | 0.99 | ~12 tok/s | Maximum quality - development only |
-
-**Quality Score Methodology:** Perplexity delta from FP16 baseline, normalized to 0-1 scale.
-
-### 3.3 llama-cpp-python Configuration Table
+### 3.2 LiteLLM Configuration Table
 
 | Parameter | Value | Purpose |
 |-----------|-------|---------|
-| **n_ctx** | 8192 | Context window size - balances memory and context needs |
-| **n_gpu_layers** | -1 | All layers on GPU - maximum hardware acceleration |
-| **n_batch** | 512 | Batch size for prompt processing - optimized for Apple Silicon |
+| **model** | `openai/gpt-4o` | Primary model identifier |
 | **temperature** | 0.7 | Sampling temperature - balanced creativity and coherence |
+| **max_tokens** | 1024 | Maximum tokens to generate |
 | **top_p** | 0.9 | Nucleus sampling threshold - quality filtering |
-| **top_k** | 40 | Top-k sampling - limits vocabulary selection |
-| **repeat_penalty** | 1.1 | Repetition penalty - prevents loops |
-| **mirostat** | 2 | Mirostat mode - adaptive perplexity control |
-| **mirostat_eta** | 0.1 | Mirostat learning rate - perplexity target adjustment |
-| **mirostat_tau** | 5.0 | Mirostat target - desired perplexity level |
-| **n_threads** | 8 | CPU threads for inference - matches M-series performance cores |
-| **use_mmap** | True | Memory-mapped loading - faster startup |
-| **use_mlock** | False | Memory locking - disabled for consumer hardware |
+| **stream** | True | Enable streaming responses |
+| **api_key** | From env var | API key for cloud providers |
+| **api_base** | Optional | Custom API endpoint (for local/proxy) |
+| **timeout** | 30 | Request timeout in seconds |
+| **max_retries** | 3 | Retry attempts on failure |
+| **fallbacks** | Configurable | Fallback model chain |
+
+### 3.3 Environment Variables Configuration
+
+| Variable | Purpose | Example |
+|----------|---------|---------|
+| **OPENAI_API_KEY** | OpenAI API authentication | `sk-...` |
+| **ANTHROPIC_API_KEY** | Anthropic API authentication | `sk-ant-...` |
+| **AZURE_API_KEY** | Azure OpenAI authentication | Azure key |
+| **AZURE_API_BASE** | Azure OpenAI endpoint | `https://...openai.azure.com/` |
+| **OLLAMA_API_BASE** | Ollama server endpoint | `http://localhost:11434` |
+| **LITELLM_MODEL** | Default model to use | `openai/gpt-4o` |
+| **LITELLM_FALLBACK** | Fallback model chain | `["openai/gpt-3.5-turbo", "ollama/llama3"]` |
 
 ### 3.4 Inference Request/Response Schema
 
@@ -289,7 +289,7 @@ sequenceDiagram
 | tokens_per_second | float | Yes | Generation speed metric |
 | finish_reason | string | Yes | stop, length, or error |
 | model_id | string | Yes | Model identifier used |
-| quantization | string | Yes | Quantization level used |
+| provider | string | Yes | LLM provider used (openai, anthropic, ollama) |
 | fallback_used | boolean | Yes | Whether fallback was triggered |
 
 #### 3.4.3 StreamingToken Model
@@ -312,7 +312,7 @@ sequenceDiagram
     participant RET as Retrieval Engine
     participant VDB as ChromaDB
     participant ASM as Context Assembler
-    participant LLM as GGUF Engine
+    participant LLM as LiteLLM Engine
     participant TOK as Token Manager
     
     Note over BR,TOK: Inference Request Flow
@@ -355,18 +355,41 @@ sequenceDiagram
     GEN-->>BR: Final Response
 ```
 
-### 3.6 Model Loading Strategy
+### 3.6 Model Selection Strategy
 
-| Strategy | Condition | Action | Memory Impact |
-|----------|-----------|--------|---------------|
-| **Eager Load** | Application startup | Load primary model into memory | High initial, stable runtime |
-| **Lazy Load** | First inference request | Load model on demand | Low initial, latency spike on first request |
-| **Hot Swap** | Model change request | Unload current, load new | Temporary memory spike |
-| **Multi-Model** | Concurrent NPC types | Load multiple models | Linear memory increase |
+| Strategy | Condition | Action | Use Case |
+|----------|-----------|--------|----------|
+| **Cloud Primary** | API keys available | Use cloud provider (OpenAI, Anthropic) | Best quality, no local hardware needed |
+| **Local Primary** | Privacy/offline required | Use Ollama with local models | Zero cost, complete privacy |
+| **Fallback Chain** | Reliability critical | Configure multiple fallbacks | Graceful degradation |
+| **Cost Optimization** | Budget constrained | Route to cheaper models for simple tasks | Reduce API costs |
 
-**Recommended Strategy:** Eager Load primary model at startup with Lazy Load for secondary models.
+**Recommended Strategy:** Configure primary model with fallback chain for reliability.
 
-### 3.7 Context Window Management
+### 3.7 LiteLLM Usage Example
+
+```python
+import litellm
+
+# Basic completion
+response = litellm.completion(
+    model="openai/gpt-4o",  # or "ollama/llama3", "anthropic/claude-3-sonnet"
+    messages=[
+        {"role": "system", "content": "You are an NPC in a fantasy world."},
+        {"role": "user", "content": player_input}
+    ],
+    temperature=0.7,
+    max_tokens=1024,
+    stream=True
+)
+
+# Streaming response
+for chunk in response:
+    token = chunk.choices[0].delta.content
+    # Yield token to WebSocket
+```
+
+### 3.8 Context Window Management
 
 | Parameter | Value | Purpose |
 |-----------|-------|---------|
@@ -397,7 +420,7 @@ sequenceDiagram
 |-------|------|----------|-------|-------------|
 | id | string | Yes | Primary | Unique document identifier |
 | document | string | Yes | - | Text content |
-| embedding | array | Yes | Vector | 1024-dimensional vector |
+| embedding | array | Yes | Vector | 1536-dimensional vector |
 | source_id | string | Yes | Index | Source file identifier |
 | entity_type | string | Yes | Index | Faction, Location, Event, Item |
 | faction_id | string | No | Index | Associated faction |
@@ -412,7 +435,7 @@ sequenceDiagram
 |-------|------|----------|-------|-------------|
 | id | string | Yes | Primary | Memory identifier |
 | document | string | Yes | - | Memory text content |
-| embedding | array | Yes | Vector | 1024-dimensional vector |
+| embedding | array | Yes | Vector | 1536-dimensional vector |
 | npc_id | string | Yes | Index | NPC identifier |
 | memory_type | string | Yes | Index | working, short_term, long_term |
 | timestamp | datetime | Yes | Index | Memory creation time |
@@ -428,7 +451,7 @@ sequenceDiagram
 |-------|------|----------|-------|-------------|
 | id | string | Yes | Primary | Turn identifier |
 | document | string | Yes | - | Dialogue text |
-| embedding | array | Yes | Vector | 1024-dimensional vector |
+| embedding | array | Yes | Vector | 1536-dimensional vector |
 | session_id | string | Yes | Index | Dialogue session identifier |
 | npc_id | string | Yes | Index | NPC identifier |
 | player_id | string | Yes | Index | Player identifier |
@@ -443,7 +466,7 @@ sequenceDiagram
 |-------|------|----------|-------|-------------|
 | id | string | Yes | Primary | Quest knowledge ID |
 | document | string | Yes | - | Quest information text |
-| embedding | array | Yes | Vector | 1024-dimensional vector |
+| embedding | array | Yes | Vector | 1536-dimensional vector |
 | quest_id | string | Yes | Index | Quest identifier |
 | stage | integer | Yes | Index | Quest stage number |
 | faction_id | string | No | Index | Associated faction |
@@ -457,7 +480,7 @@ sequenceDiagram
 |-------|------|----------|-------|-------------|
 | id | string | Yes | Primary | Triplet identifier |
 | document | string | Yes | - | Triplet text representation |
-| embedding | array | Yes | Vector | 1024-dimensional vector |
+| embedding | array | Yes | Vector | 1536-dimensional vector |
 | subject | string | Yes | Index | Subject entity |
 | relation | string | Yes | Index | Relationship type |
 | object | string | Yes | Index | Object entity |
@@ -469,16 +492,39 @@ sequenceDiagram
 
 | Parameter | Value | Purpose |
 |-----------|-------|---------|
-| **model_name** | Qwen/Qwen3-Embedding-0.6B | Embedding model identifier |
-| **dimensions** | 1024 | Embedding vector dimension |
+| **model** | openai/text-embedding-3-small | LiteLLM embedding model identifier |
+| **dimensions** | 1536 | Embedding vector dimension |
 | **batch_size** | 32 | Documents per embedding batch |
 | **normalize** | True | L2 normalize embeddings |
-| **max_length** | 512 | Maximum input token length |
-| **instruction_prefix** | "Represent this document for retrieval: " | Query instruction prefix |
-| **device** | cuda/mps/cpu | Execution device |
-| **precision** | float32 | Embedding precision |
+| **max_length** | 8191 | Maximum input token length |
 | **cache_embeddings** | True | Cache frequently used embeddings |
 | **cache_size** | 10000 | Maximum cache entries |
+
+#### 4.2.1 Supported Embedding Providers
+
+| Provider | Model String | Dimensions | Notes |
+|----------|--------------|------------|-------|
+| **OpenAI** | `openai/text-embedding-3-small` | 1536 | Default, cost-effective |
+| **OpenAI** | `openai/text-embedding-3-large` | 3072 | Higher quality, higher cost |
+| **OpenAI** | `openai/text-embedding-ada-002` | 1536 | Legacy model |
+| **Azure** | `azure/<deployment-name>` | Varies | Azure OpenAI embeddings |
+| **Cohere** | `cohere/embed-english-v3.0` | 1024 | Cohere embeddings |
+| **Hugging Face** | `huggingface/<model-name>` | Varies | Open source models |
+| **Ollama** | `ollama/<model-name>` | Varies | Local embedding models |
+
+#### 4.2.2 LiteLLM Embedding Usage
+
+```python
+import litellm
+
+# Generate embeddings with LiteLLM
+response = litellm.embedding(
+    model="openai/text-embedding-3-small",
+    input=["Your document text here"]
+)
+
+embedding_vector = response.data[0]['embedding']  # 1536-dimensional vector
+```
 
 ### 4.3 Vector Index Configuration Table
 
@@ -938,14 +984,15 @@ flowchart TB
 
 | Error Type | Cause | Fallback Action | Recovery Strategy |
 |------------|-------|-----------------|-------------------|
-| **ModelLoadError** | Corrupted/missing model file | Load backup model | Re-download model |
-| **OutOfMemoryError** | Insufficient VRAM/RAM | Reduce n_batch, use CPU fallback | Clear cache, retry |
+| **APIError** | Cloud API error (rate limit, service down) | Use fallback model from chain | Retry with exponential backoff |
+| **AuthenticationError** | Invalid API key | Use local model fallback | Check environment variables |
+| **ModelError** | Model not available | Use fallback model | Verify model identifier |
 | **TokenizationError** | Invalid input characters | Sanitize input, retry | Log, use fallback prompt |
 | **GenerationTimeout** | Inference exceeds time limit | Return cached response | Reduce max_tokens |
 | **ContextOverflow** | Prompt exceeds context window | Truncate context | Smart context selection |
 | **InvalidStopSequence** | Stop sequence never matched | Force stop at max_tokens | Adjust stop sequences |
-| **GPUError** | Metal/CUDA failure | Fallback to CPU inference | Restart GPU context |
 | **StreamingError** | WebSocket disconnection | Buffer response, retry | Reconnect, resume stream |
+| **RateLimitError** | API rate limit exceeded | Use fallback provider | Implement request queuing |
 
 ### 7.2 Vector Store Error Handling Table
 
@@ -1000,9 +1047,9 @@ flowchart TB
 | **generation_tokens_total** | Counter | - | - | Total tokens generated |
 | **inference_requests_total** | Counter | - | - | Total inference requests |
 | **inference_errors_total** | Counter | 0 | >10/min | Total inference errors |
-| **model_load_time** | Gauge | <5s | >15s | Model loading duration |
-| **memory_usage_vram** | Gauge | <12GB | >14GB | GPU memory usage |
-| **memory_usage_ram** | Gauge | <8GB | >12GB | System memory usage |
+| **model_response_time** | Gauge | <1s | >2s | API response time |
+| **api_requests_total** | Counter | - | - | Total API requests by provider |
+| **memory_usage_ram** | Gauge | <4GB | >8GB | System memory usage |
 | **context_window_utilization** | Gauge | <80% | >95% | Context window fill rate |
 | **fallback_rate** | Gauge | <5% | >15% | Fallback response rate |
 
@@ -1074,15 +1121,16 @@ flowchart TB
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `GENESIS_MODEL_PATH` | `./models/` | Path to GGUF model files |
-| `GENESIS_PRIMARY_MODEL` | `llama-3.2-3b-instruct.Q4_K_M.gguf` | Primary model filename |
-| `GENESIS_FALLBACK_MODEL` | `phi-4-mini.Q4_K_M.gguf` | Fallback model filename |
+| `LITELLM_MODEL` | `openai/gpt-4o` | Primary model identifier |
+| `OPENAI_API_KEY` | - | OpenAI API key |
+| `ANTHROPIC_API_KEY` | - | Anthropic API key |
+| `AZURE_API_KEY` | - | Azure OpenAI API key |
+| `AZURE_API_BASE` | - | Azure OpenAI endpoint |
+| `OLLAMA_API_BASE` | `http://localhost:11434` | Ollama server endpoint |
 | `GENESIS_CHROMA_PATH` | `./chromadb/` | ChromaDB persistence path |
 | `GENESIS_KNOWLEDGE_PATH` | `./knowledge/` | Knowledge files directory |
-| `GENESIS_EMBEDDING_MODEL` | `bge-large-en-v1.5` | Embedding model name |
+| `LITELLM_EMBEDDING_MODEL` | `openai/text-embedding-3-small` | LiteLLM embedding model |
 | `GENESIS_MAX_CONTEXT_TOKENS` | `8192` | Maximum context window |
-| `GENESIS_N_GPU_LAYERS` | `-1` | GPU layers (-1 = all) |
-| `GENESIS_N_THREADS` | `8` | CPU inference threads |
 | `GENESIS_LOG_LEVEL` | `INFO` | Logging level |
 
 ### A.2 Model Configuration File
@@ -1090,23 +1138,33 @@ flowchart TB
 ```json
 {
   "primary_model": {
-    "name": "llama-3.2-3b-instruct",
-    "quantization": "Q4_K_M",
-    "n_ctx": 8192,
-    "n_batch": 512,
+    "model": "openai/gpt-4o",
     "temperature": 0.7,
-    "top_p": 0.9,
-    "top_k": 40,
-    "repeat_penalty": 1.1,
-    "mirostat": 2,
-    "mirostat_tau": 5.0
+    "max_tokens": 1024,
+    "top_p": 0.9
   },
-  "fallback_model": {
-    "name": "phi-4-mini",
-    "quantization": "Q4_K_M",
-    "n_ctx": 4096,
-    "n_batch": 256,
-    "temperature": 0.8
+  "fallback_models": [
+    {
+      "model": "anthropic/claude-3-sonnet",
+      "temperature": 0.7
+    },
+    {
+      "model": "ollama/llama3",
+      "temperature": 0.7
+    }
+  ],
+  "provider_settings": {
+    "openai": {
+      "api_key_env": "OPENAI_API_KEY",
+      "timeout": 30
+    },
+    "anthropic": {
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "timeout": 30
+    },
+    "ollama": {
+      "api_base": "http://localhost:11434"
+    }
   }
 }
 ```

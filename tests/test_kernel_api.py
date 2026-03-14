@@ -533,10 +533,47 @@ def client(app):
     return TestClient(app)
 
 
+@pytest.fixture
+def mock_dialogue_service():
+    """Create mock dialogue service for testing."""
+    from kernel_api.services import DialogueService
+
+    service = MagicMock(spec=DialogueService)
+    service.generate = AsyncMock(
+        return_value=DialogueResponse(
+            npc_id="npc_001",
+            response_text="Greetings, traveler!",
+            emotion="friendly",
+            latency_ms=50.0,
+        )
+    )
+    return service
+
+
+@pytest.fixture
+def app_with_mock_dialogue(mock_dialogue_service):
+    """Create FastAPI app with mocked dialogue service."""
+    from fastapi import FastAPI
+
+    from kernel_api.routes import router
+    from kernel_api.services import get_dialogue_service
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_dialogue_service] = lambda: mock_dialogue_service
+    return app
+
+
+@pytest.fixture
+def client_with_mock_dialogue(app_with_mock_dialogue):
+    """Create test client with mocked dialogue service."""
+    return TestClient(app_with_mock_dialogue)
+
+
 class TestDialogueEndpoint:
     """Tests for POST /api/v1/dialogue endpoint."""
 
-    def test_dialogue_endpoint_returns_200(self, client):
+    def test_dialogue_endpoint_returns_200(self, client_with_mock_dialogue):
         request_data = {
             "npc_id": "npc_001",
             "player_input": "Hello!",
@@ -546,10 +583,10 @@ class TestDialogueEndpoint:
                 "active_quests": [],
             },
         }
-        response = client.post("/api/v1/dialogue", json=request_data)
+        response = client_with_mock_dialogue.post("/api/v1/dialogue", json=request_data)
         assert response.status_code == 200
 
-    def test_dialogue_response_structure(self, client):
+    def test_dialogue_response_structure(self, client_with_mock_dialogue):
         request_data = {
             "npc_id": "npc_001",
             "player_input": "Hello!",
@@ -559,14 +596,14 @@ class TestDialogueEndpoint:
                 "active_quests": [],
             },
         }
-        response = client.post("/api/v1/dialogue", json=request_data)
+        response = client_with_mock_dialogue.post("/api/v1/dialogue", json=request_data)
         data = response.json()
         assert "npc_id" in data
         assert "response_text" in data
         assert "emotion" in data
         assert "latency_ms" in data
 
-    def test_dialogue_latency_target(self, client):
+    def test_dialogue_latency_target(self, client_with_mock_dialogue):
         request_data = {
             "npc_id": "npc_001",
             "player_input": "Hello!",
@@ -576,7 +613,7 @@ class TestDialogueEndpoint:
                 "active_quests": [],
             },
         }
-        response = client.post("/api/v1/dialogue", json=request_data)
+        response = client_with_mock_dialogue.post("/api/v1/dialogue", json=request_data)
         data = response.json()
         assert data["latency_ms"] < 1500
 
@@ -1381,31 +1418,26 @@ class TestLLMConfig:
 
     def test_default_values(self) -> None:
         from kernel_api.config import LLMConfig
-        from pathlib import Path
 
         config = LLMConfig()
-        assert config.n_ctx == 4096
-        assert config.n_gpu_layers == 0
-        assert config.n_threads == 4
-        assert config.model_path == Path("./models/default.gguf")
-        assert config.fallback_model_path is None
+        assert config.model == "openai/gpt-4o"
+        assert config.api_key is None
+        assert config.api_base is None
+        assert config.fallback_model is None
 
     def test_custom_values(self) -> None:
         from kernel_api.config import LLMConfig
-        from pathlib import Path
 
         config = LLMConfig(
-            n_ctx=8192,
-            n_gpu_layers=32,
-            n_threads=8,
-            model_path=Path("./models/custom.gguf"),
-            fallback_model_path=Path("./models/fallback.gguf"),
+            model="anthropic/claude-3-opus",
+            api_key="test-api-key",
+            api_base="https://api.example.com",
+            fallback_model="openai/gpt-4o-mini",
         )
-        assert config.n_ctx == 8192
-        assert config.n_gpu_layers == 32
-        assert config.n_threads == 8
-        assert config.model_path == Path("./models/custom.gguf")
-        assert config.fallback_model_path == Path("./models/fallback.gguf")
+        assert config.model == "anthropic/claude-3-opus"
+        assert config.api_key == "test-api-key"
+        assert config.api_base == "https://api.example.com"
+        assert config.fallback_model == "openai/gpt-4o-mini"
 
 
 class TestChromaConfig:
@@ -1442,11 +1474,11 @@ class TestConfig:
 
         config = Config(
             server=ServerConfig(port=9000),
-            llm=LLMConfig(n_ctx=2048),
+            llm=LLMConfig(model="anthropic/claude-3-opus"),
             chroma=ChromaConfig(),
         )
         assert config.server.port == 9000
-        assert config.llm.n_ctx == 2048
+        assert config.llm.model == "anthropic/claude-3-opus"
 
 
 class TestLoadServerConfig:
@@ -1497,34 +1529,29 @@ class TestLoadLLMConfig:
 
     def test_default_values(self) -> None:
         from kernel_api.config import load_llm_config
-        from pathlib import Path
 
         with patch.dict("os.environ", {}, clear=True):
             config = load_llm_config()
-            assert config.n_ctx == 4096
-            assert config.n_gpu_layers == 0
-            assert config.n_threads == 4
-            assert config.model_path == Path("./models/default.gguf")
-            assert config.fallback_model_path is None
+            assert config.model == "openai/gpt-4o"
+            assert config.api_key is None
+            assert config.api_base is None
+            assert config.fallback_model is None
 
     def test_env_overrides(self) -> None:
         from kernel_api.config import load_llm_config
-        from pathlib import Path
 
         env = {
-            "LLAMA_N_CTX": "8192",
-            "LLAMA_N_GPU_LAYERS": "32",
-            "LLAMA_N_THREADS": "8",
-            "MODEL_PATH": "./models/custom.gguf",
-            "FALLBACK_MODEL_PATH": "./models/fallback.gguf",
+            "LITELLM_MODEL": "anthropic/claude-3-opus",
+            "LITELLM_API_KEY": "test-api-key",
+            "LITELLM_API_BASE": "https://api.example.com",
+            "LITELLM_FALLBACK_MODEL": "openai/gpt-4o-mini",
         }
         with patch.dict("os.environ", env, clear=True):
             config = load_llm_config()
-            assert config.n_ctx == 8192
-            assert config.n_gpu_layers == 32
-            assert config.n_threads == 8
-            assert config.model_path == Path("./models/custom.gguf")
-            assert config.fallback_model_path == Path("./models/fallback.gguf")
+            assert config.model == "anthropic/claude-3-opus"
+            assert config.api_key == "test-api-key"
+            assert config.api_base == "https://api.example.com"
+            assert config.fallback_model == "openai/gpt-4o-mini"
 
 
 class TestLoadChromaConfig:
@@ -1566,13 +1593,13 @@ class TestLoadConfig:
 
         env = {
             "WORLD_KERNEL_PORT": "9000",
-            "LLAMA_N_CTX": "2048",
+            "LITELLM_MODEL": "anthropic/claude-3-opus",
             "CHROMA_PERSIST_DIR": "./test/chroma",
         }
         with patch.dict("os.environ", env, clear=True):
             config = load_config()
             assert config.server.port == 9000
-            assert config.llm.n_ctx == 2048
+            assert config.llm.model == "anthropic/claude-3-opus"
             assert "test" in str(config.chroma.persist_dir) and "chroma" in str(
                 config.chroma.persist_dir
             )
@@ -1847,3 +1874,52 @@ class TestStateServiceDI:
 
         assert response.entity_id == "entity_001"
         assert response.position.zone_id == "default_zone"
+
+
+class TestInterLayerDependencyInjection:
+    """Tests for inter-layer dependency injection verification."""
+
+    def test_dialogue_service_has_dependencies(self) -> None:
+        """Test that DialogueService gets wired dependencies."""
+        from kernel_genesis.inference import LLMEngine
+        from kernel_genesis.vectordb import VectorStore
+        from kernel_api.services import DialogueService
+
+        llm_engine = MagicMock(spec=LLMEngine)
+        vector_store = MagicMock(spec=VectorStore)
+
+        service = DialogueService(llm_engine=llm_engine, vector_store=vector_store)
+
+        assert service._llm_engine is not None
+        assert service._vector_store is not None
+        assert service._llm_engine is llm_engine
+        assert service._vector_store is vector_store
+
+    def test_action_service_has_validator(self) -> None:
+        """Test that ActionService gets wired validator."""
+        from kernel_api.services import ActionService
+        from kernel_api.proxywar import ProxyWarValidator
+
+        validator = MagicMock(spec=ProxyWarValidator)
+
+        service = ActionService(validator=validator)
+
+        assert service._validator is not None
+        assert service._validator is validator
+
+    def test_dialogue_service_works_without_dependencies(self) -> None:
+        """Test that DialogueService can be instantiated without dependencies."""
+        from kernel_api.services import DialogueService
+
+        service = DialogueService()
+
+        assert service._llm_engine is None
+        assert service._vector_store is None
+
+    def test_action_service_works_without_validator(self) -> None:
+        """Test that ActionService can be instantiated without validator."""
+        from kernel_api.services import ActionService
+
+        service = ActionService()
+
+        assert service._validator is None

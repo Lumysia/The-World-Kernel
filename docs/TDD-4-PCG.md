@@ -75,7 +75,7 @@
 ```mermaid
 graph TB
     subgraph Genesis[kernel_genesis - Genesis Engine]
-        LLM[GGUF Inference]
+        LLM[LiteLLM Inference]
         VDB[ChromaDB Vector Store]
         NARR[Narrative Documents]
     end
@@ -181,7 +181,7 @@ graph TB
 sequenceDiagram
     participant GEN as Genesis Engine
     participant PREP as Narrative Preprocessor
-    participant LLM as GGUF Inference
+    participant LLM as LiteLLM Inference
     participant PARSE as Triple Parser
     participant VDB as ChromaDB
     participant MAP as Terrain Mapper

@@ -134,7 +134,7 @@ graph TB
         end
         
         subgraph Genesis[kernel_genesis - Genesis]
-            LLM[GGUF Inference]
+            LLM[LiteLLM Inference]
             VDB[ChromaDB]
             RAG[Context Engine]
         end
@@ -224,11 +224,13 @@ graph TB
 
 | Endpoint | Method | Purpose | Direction | TDD Reference |
 |----------|--------|---------|-----------|---------------|
-| `POST /api/v1/dialogue` | POST | Generate NPC dialogue response | Engine → Kernel | TDD-1 §3.1.1, TDD-2 §3.4 |
-| `POST /api/v1/action` | POST | Submit action intent for validation | Engine → Kernel | TDD-1 §3.1.2, TDD-1 §4.1 |
-| `GET /api/v1/state/{entity_id}` | GET | Retrieve current entity state | Engine → Kernel | TDD-1 §3.1.3 |
-| `POST /api/v1/checkpoint` | POST | Trigger manual checkpoint | Engine → Kernel | TDD-1 §3.1.4, TDD-1 §4.3 |
-| `GET /api/v1/health` | GET | Health check endpoint | Engine → Kernel | TDD-1 §3.1.5 |
+| `POST /api/v1/dialogue/async` | POST | Submit async dialogue task | Engine → Kernel | TDD-1 §3.1.1 |
+| `GET /api/v1/tasks/{task_id}` | GET | Query task status/result | Engine → Kernel | TDD-1 §3.1.2 |
+| `GET /api/v1/tasks/{task_id}/stream` | GET | SSE streaming for task | Engine → Kernel | TDD-1 §3.1.3 |
+| `POST /api/v1/action` | POST | Submit action intent for validation | Engine → Kernel | TDD-1 §3.1.4, TDD-1 §4.1 |
+| `GET /api/v1/state/{entity_id}` | GET | Retrieve current entity state | Engine → Kernel | TDD-1 §3.1.5 |
+| `POST /api/v1/checkpoint` | POST | Trigger manual checkpoint | Engine → Kernel | TDD-1 §3.1.6, TDD-1 §4.4 |
+| `GET /api/v1/health` | GET | Health check endpoint | Engine → Kernel | TDD-1 §3.1.7 |
 | `POST /api/v1/validation` | POST | Validate action against physics | Kernel → Engine | TDD-1 §4.2 |
 | `POST /api/v1/generate/terrain` | POST | Trigger terrain generation | Engine → Kernel | TDD-4 §4 |
 | `POST /api/v1/npc/instantiate` | POST | Instantiate NPC from profile | Engine → Kernel | TDD-3 §3 |
@@ -341,6 +343,11 @@ graph TB
 | `dialogue_stream` | Kernel → Engine | DialogueStreamPayload | Token generation | TDD-1 §3.2.2 |
 | `action_validated` | Kernel → Engine | ActionValidatedPayload | Validation complete | TDD-1 §3.2.3 |
 | `checkpoint_complete` | Kernel → Engine | CheckpointCompletePayload | Checkpoint finished | TDD-1 §3.2 |
+| `subscribe` | Engine → Kernel | TaskSubscribePayload | Task subscription request | TDD-1 §3.2.4 |
+| `subscribed` | Kernel → Engine | TaskSubscribedPayload | Subscription confirmation | TDD-1 §3.2.5 |
+| `unsubscribe` | Engine → Kernel | TaskUnsubscribePayload | Task unsubscription | TDD-1 §3.2.8 |
+| `task_token` | Kernel → Engine | TaskTokenPayload | Async task streaming token | TDD-1 §3.2.6 |
+| `task_complete` | Kernel → Engine | TaskCompletePayload | Task completion | TDD-1 §3.2.7 |
 | `terrain_generated` | Kernel → Engine | TerrainGeneratedPayload | PCG complete | TDD-4 §7 |
 | `npc_state_change` | Kernel → Engine | NPCStatePayload | NPC state update | TDD-3 §4 |
 | `error` | Kernel → Engine | ErrorPayload | Error condition | TDD-1 §3.2 |
@@ -493,22 +500,30 @@ sequenceDiagram
 sequenceDiagram
     participant GE as Game Engine
     participant REST as REST API
-    participant LLM as GGUF Engine
+    participant TM as TaskManager
+    participant LLM as LiteLLM Engine
     participant WS as WebSocket Handler
     
-    Note over GE,WS: Dialogue Stream Flow
+    Note over GE,WS: Async Dialogue Stream Flow
     
-    GE->>REST: POST /api/v1/dialogue
-    REST->>LLM: Generate Dialogue
+    GE->>REST: POST /api/v1/dialogue/async
+    REST->>TM: create_task
+    TM-->>REST: task_id
+    REST-->>GE: 202 Accepted + task_id
+    
+    GE->>WS: subscribe task_id
+    WS-->>GE: subscribed
+    
+    TM->>LLM: generate_stream (async)
     
     loop Token Generation
-        LLM-->>WS: Token Chunk
-        WS->>GE: dialogue_stream Event
-        GE->>GE: Display Token
+        LLM-->>TM: token
+        TM->>WS: task_token event
+        WS->>GE: Display Token
     end
     
-    LLM-->>REST: Generation Complete
-    REST-->>GE: Final Response
+    TM->>WS: task_complete event
+    WS-->>GE: Finalize dialogue
 ```
 
 #### 4.3.3 Action Validation Flow
@@ -542,6 +557,215 @@ sequenceDiagram
     
     WS->>GE: action_validated Event
 ```
+
+### 4.4 Async Task Delegation Patterns
+
+The async task delegation pattern enables non-blocking dialogue generation by returning a task_id immediately and processing in the background. This section describes integration patterns for game engines.
+
+#### 4.4.1 Pattern Overview
+
+| Pattern | Protocol | Use Case | Latency Target |
+|---------|----------|----------|----------------|
+| **Fire-and-Forget** | REST POST | Submit task, get ID | <10ms |
+| **Polling** | REST GET | Query task status | <10ms |
+| **WebSocket Streaming** | WebSocket | Real-time token delivery | <50ms/token |
+| **SSE Streaming** | REST GET | Optional HTTP streaming | <50ms/token |
+
+#### 4.4.2 REST Polling Integration
+
+```mermaid
+sequenceDiagram
+    participant GE as Game Engine
+    participant REST as REST API
+    participant TM as TaskManager
+    participant DS as DialogueService
+    participant LLM as LLMEngine
+    
+    Note over GE,LLM: Task Submission
+    GE->>REST: POST /dialogue/async
+    REST->>TM: create_task
+    TM->>TM: Generate task_id (UUID4)
+    TM->>TM: Store PENDING record
+    TM->>TM: Queue background task
+    TM-->>REST: task_id
+    REST-->>GE: 202 Accepted + task_id
+    
+    Note over GE,LLM: Background Execution
+    TM->>DS: _execute_task (async)
+    DS->>LLM: generate with stream=True
+    LLM-->>DS: tokens...
+    DS->>TM: Store COMPLETED + result
+    
+    Note over GE,LLM: Status Polling Loop
+    loop Until COMPLETED
+        GE->>REST: GET /tasks/task_id
+        REST->>TM: get_status
+        TM-->>REST: TaskRecord
+        REST-->>GE: 200 OK + status
+        GE->>GE: Display progress
+    end
+```
+
+**Godot Implementation Example:**
+```gdscript
+# Async dialogue request with polling
+func request_async_dialogue(npc_id: String, player_input: String) -> void:
+    var response = await _http_post("/api/v1/dialogue/async", {
+        "npc_id": npc_id,
+        "player_input": player_input
+    })
+    var task_id = response["task_id"]
+    _poll_task_status(task_id)
+
+func _poll_task_status(task_id: String) -> void:
+    while true:
+        var response = await _http_get("/api/v1/tasks/%s" % task_id)
+        match response["status"]:
+            "COMPLETED":
+                _display_dialogue(response["result"])
+                return
+            "FAILED":
+                _display_error(response["error"])
+                return
+            "RUNNING", "PENDING":
+                await get_tree().create_timer(0.1).timeout
+```
+
+**Note:** All dialogue generation uses async delegation. The synchronous `/api/v1/dialogue` endpoint has been removed in favor of the async pattern with WebSocket streaming or REST polling.
+
+#### 4.4.3 WebSocket Streaming Integration
+
+```mermaid
+sequenceDiagram
+    participant GE as Game Engine
+    participant WS as WebSocket
+    participant TM as TaskManager
+    participant SUB as SubscriptionManager
+    participant DS as DialogueService
+    participant LLM as LLMEngine
+    
+    Note over GE,LLM: WebSocket Connection
+    GE->>WS: Connect ws://localhost:8000/ws
+    WS-->>GE: Connection Accepted
+    
+    Note over GE,LLM: Task Submission
+    GE->>REST: POST /dialogue/async
+    REST->>TM: create_task
+    TM-->>REST: task_id
+    REST-->>GE: 202 Accepted + task_id
+    
+    Note over GE,LLM: WebSocket Subscription
+    GE->>WS: {"event": "subscribe", "task_id": "..."}
+    WS->>SUB: subscribe
+    SUB-->>WS: subscribed
+    WS-->>GE: {"event": "subscribed", "task_id": "..."}
+    
+    Note over GE,LLM: Real-time Streaming
+    TM->>DS: _execute_task
+    DS->>LLM: generate with stream=True
+    loop Token Generation
+        LLM-->>DS: token
+        DS->>TM: _broadcast_token
+        TM->>SUB: broadcast_token
+        SUB-->>GE: task_token event
+        GE->>GE: Display token immediately
+    end
+    DS->>TM: Store COMPLETED
+    TM->>SUB: broadcast_complete
+    SUB-->>GE: task_complete event
+```
+
+**Godot Implementation Example:**
+```gdscript
+# WebSocket streaming for async dialogue
+var _websocket: WebSocketPeer
+
+func connect_websocket() -> void:
+    _websocket = WebSocketPeer.new()
+    _websocket.connect_to_url("ws://localhost:8000/ws")
+
+func subscribe_to_task(task_id: String) -> void:
+    var message = JSON.stringify({
+        "event": "subscribe",
+        "task_id": task_id
+    })
+    _websocket.send(message)
+
+func _process(delta: float) -> void:
+    _websocket.poll()
+    while _websocket.get_available_packet_count() > 0:
+        var packet = _websocket.get_packet().get_string_from_utf8()
+        var event = JSON.parse_string(packet)
+        _handle_websocket_event(event)
+
+func _handle_websocket_event(event: Dictionary) -> void:
+    match event["event"]:
+        "task_token":
+            _display_token(event["token"])
+        "task_complete":
+            _finalize_dialogue(event["result"])
+        "subscribed":
+            print("Subscribed to task: ", event["task_id"])
+```
+
+#### 4.4.4 Dual Mode Operation
+
+The system supports simultaneous REST polling and WebSocket streaming for the same task, allowing engines to use both channels for redundancy or different purposes:
+
+```mermaid
+sequenceDiagram
+    participant GE as Game Engine
+    participant REST as REST API
+    participant WS as WebSocket
+    participant TM as TaskManager
+    participant SUB as SubscriptionManager
+    
+    Note over GE,SUB: Engine can use both channels
+    
+    GE->>REST: POST /dialogue/async
+    REST->>TM: create_task
+    TM-->>REST: task_id
+    REST-->>GE: 202 + task_id
+    
+    par WebSocket Streaming (Display)
+        GE->>WS: subscribe task_id
+        WS->>SUB: subscribe
+        WS-->>GE: subscribed
+        SUB-->>GE: task_token events (display)
+        SUB-->>GE: task_complete event
+    and REST Polling (State Sync)
+        GE->>REST: GET /tasks/task_id
+        REST-->>GE: status: RUNNING
+        GE->>REST: GET /tasks/task_id
+        REST-->>GE: status: COMPLETED + result
+    end
+```
+
+**Use Cases for Dual Mode:**
+- **Display + State Sync**: WebSocket for real-time display, REST for reliable state verification
+- **Fallback Strategy**: Primary WebSocket with REST fallback if connection drops
+- **Progress + Result**: WebSocket for streaming progress, REST for final result retrieval
+
+#### 4.4.5 Task Lifecycle States
+
+| State | Description | Engine Action |
+|-------|-------------|---------------|
+| PENDING | Task created, waiting for execution | Display loading indicator |
+| RUNNING | Task currently executing | Display streaming tokens or progress |
+| COMPLETED | Task finished successfully | Display final result, clear loading |
+| FAILED | Task execution failed | Display error message, offer retry |
+| CANCELLED | Task was cancelled | Display cancellation notice |
+
+#### 4.4.6 Error Handling for Async Tasks
+
+| Error Code | HTTP Status | Condition | Engine Recovery |
+|------------|-------------|-----------|-----------------|
+| E101 | 404 | Task not found | Submit new task |
+| E102 | 410 | Task expired | Submit new task |
+| E103 | 409 | Task already completed | Use cached result |
+| E104 | 503 | Queue full | Retry after delay |
+| E105 | 500 | Task execution failed | Check error details, retry |
+| E106 | 400 | Invalid subscription | Check task_id format |
 
 ---
 
@@ -1260,7 +1484,7 @@ flowchart TB
 
 | Endpoint | Limit | Burst | Window | Enforcement |
 |----------|-------|-------|--------|-------------|
-| POST /api/v1/dialogue | 10/s | 20 | 1s | Token bucket |
+| POST /api/v1/dialogue/async | 10/s | 20 | 1s | Token bucket |
 | POST /api/v1/action | 30/s | 50 | 1s | Token bucket |
 | GET /api/v1/state/{id} | 100/s | 150 | 1s | Sliding window |
 | POST /api/v1/checkpoint | 1/min | 3 | 60s | Fixed window |

@@ -10,7 +10,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from kernel_api.config import load_goap_config
@@ -23,6 +23,9 @@ from kernel_agents.schemas import (
     GoalType,
     MemoryEntry,
 )
+
+if TYPE_CHECKING:
+    from kernel_genesis.inference import LLMEngine
 
 
 class ReplanTrigger(str, Enum):
@@ -210,7 +213,7 @@ ACTION_DEFINITIONS: dict[ActionPrimitive, ActionDefinition] = {
 class GoalPlanner:
     """Hybrid LLM + GOAP planner for NPC goal-directed behavior."""
 
-    def __init__(self, llm_engine: Any = None) -> None:
+    def __init__(self, llm_engine: LLMEngine | None = None) -> None:
         self._llm_engine = llm_engine
         self._active_plans: dict[UUID, ActionPlan] = {}
         self._failed_actions: dict[str, int] = {}
@@ -230,7 +233,7 @@ class GoalPlanner:
         prompt = self._build_goal_prompt(npc_id, context, memory_context)
 
         if self._llm_engine is not None:
-            llm_goals = self._generate_goals_via_llm(prompt)
+            llm_goals = self._generate_goals_via_llm(prompt, npc_id)
             goals.extend(llm_goals)
 
         if not goals:
@@ -353,11 +356,14 @@ class GoalPlanner:
         }
         return json.dumps(prompt_data, indent=2)
 
-    def _generate_goals_via_llm(self, prompt: str) -> list[Goal]:
+    def _generate_goals_via_llm(self, prompt: str, npc_id: UUID) -> list[Goal]:
         """Generate goals using LLM inference."""
         from kernel_genesis.schemas import InferenceRequest
 
         goals: list[Goal] = []
+
+        if self._llm_engine is None:
+            return goals
 
         try:
             request = InferenceRequest(
@@ -367,14 +373,14 @@ class GoalPlanner:
                 temperature=0.7,
             )
             response = self._llm_engine.generate(request)
-            parsed_goals = self._parse_llm_goals(response.generated_text)
+            parsed_goals = self._parse_llm_goals(response.generated_text, npc_id)
             goals.extend(parsed_goals)
         except Exception:
             pass
 
         return goals
 
-    def _parse_llm_goals(self, llm_output: str) -> list[Goal]:
+    def _parse_llm_goals(self, llm_output: str, npc_id: UUID) -> list[Goal]:
         """Parse LLM output into Goal objects."""
         goals: list[Goal] = []
 
@@ -388,7 +394,7 @@ class GoalPlanner:
                 for goal_data in goal_data_list:
                     goal = Goal(
                         goal_id=uuid4(),
-                        npc_id=uuid4(),
+                        npc_id=npc_id,
                         description=goal_data.get("description", ""),
                         goal_type=GoalType(goal_data.get("goal_type", "achieve")),
                         priority=goal_data.get("priority", 5),

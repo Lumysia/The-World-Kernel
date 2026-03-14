@@ -185,6 +185,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     from kernel_api.routes import router
+    from kernel_api.websocket import router as websocket_router
 
     app = FastAPI(
         title="The World Kernel",
@@ -196,6 +197,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(router)
+    app.include_router(websocket_router, prefix="/ws", tags=["websocket"])
 
     return app
 

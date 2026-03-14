@@ -45,10 +45,10 @@ This decoupling ensures:
 | Constraint Category | Specification | Rationale |
 |---------------------|---------------|-----------|
 | **Python Version** | 3.13 | Latest stable with performance improvements and GIL enhancements |
-| **Deployment Model** | Local-First / Offline | Zero external API dependencies at runtime |
+| **Deployment Model** | Local-First / Cloud-Optional | Supports local models and cloud API providers |
 | **Communication Protocol** | REST + WebSocket | REST for state queries; WebSocket for real-time events |
-| **Hardware Target** | Consumer Hardware | Apple Silicon (M-series) or NVIDIA GPU with 8GB+ VRAM |
-| **Model Quantization** | 4-bit/5-bit GGUF | Balance between inference speed and model quality |
+| **Hardware Target** | Flexible | Local models on GPU or cloud API calls |
+| **Model Configuration** | LiteLLM unified interface | Support for OpenAI, Anthropic, Ollama, and local models |
 | **Latency Target** | <1.5s dialogue response | Real-time gameplay requirement |
 | **Coordinate System** | 3D (x, y, z) | Support for 3D worlds and spatial reasoning (y = height) |
 | **Operational Cost** | $0 API costs | Complete offline operation |
@@ -68,17 +68,18 @@ This decoupling ensures:
 
 ### ADR-001: Inference Backend Selection
 
-| Criterion | llama.cpp | ONNX Runtime | TensorRT | Selected | Rationale |
-|-----------|-----------|--------------|----------|----------|-----------|
-| **Local GGUF Support** | Native | Requires conversion | Requires conversion | ✓ llama.cpp | Direct GGUF loading without conversion overhead |
-| **Apple Silicon Support** | Excellent via Metal | Good via CoreML | Limited | ✓ llama.cpp | First-class Metal backend for M-series chips |
-| **Quantization Support** | 2-8 bit native | Limited | FP16/INT8 | ✓ llama.cpp | Native 4-bit/5-bit quantization support |
-| **Memory Efficiency** | Excellent | Good | Good | ✓ llama.cpp | Memory-mapped model loading |
-| **Python Bindings** | llama-cpp-python | onnxruntime | tensorrt | ✓ llama.cpp | Simple Python API with full feature access |
-| **Latency Profile** | <500ms typical | Variable | Optimized for batch | ✓ llama.cpp | Optimized for single-stream inference |
-| **Offline Operation** | Complete | Complete | Requires setup | ✓ llama.cpp | Zero network dependencies |
+| Criterion | LiteLLM | llama.cpp Direct | LangChain | Selected | Rationale |
+|-----------|---------|------------------|-----------|----------|-----------|
+| **Multi-Provider Support** | Native | Single provider | Multiple | ✓ LiteLLM | Unified API for OpenAI, Anthropic, Ollama, local models |
+| **Local Model Support** | Via Ollama/base | Native | Via wrappers | ✓ LiteLLM | Supports local via Ollama integration |
+| **Cloud API Support** | Native | None | Native | ✓ LiteLLM | Direct support for OpenAI, Anthropic, Azure, etc. |
+| **API Key Management** | Unified env vars | N/A | Per-provider | ✓ LiteLLM | Standardized environment variable pattern |
+| **Streaming Support** | Native | Native | Native | ✓ LiteLLM | Consistent streaming across all providers |
+| **Cost Tracking** | Built-in | N/A | Manual | ✓ LiteLLM | Automatic cost estimation for cloud APIs |
+| **Fallback Support** | Built-in | Manual | Manual | ✓ LiteLLM | Automatic fallback between models/providers |
+| **Python API** | Simple | Complex | Complex | ✓ LiteLLM | Clean `litellm.completion()` interface |
 
-**Decision:** `llama.cpp` via `llama-cpp-python` bindings
+**Decision:** `LiteLLM` for unified model interface supporting both local and cloud providers
 
 ---
 
@@ -174,7 +175,7 @@ graph TB
         
         subgraph kernel_genesis[kernel_genesis - Genesis Engine]
             GB[World Bible Synthesizer]
-            LLM[Local GGUF Inference]
+            LLM[LiteLLM Inference]
             VDB[ChromaDB Vector Store]
             DW[Directory Watcher]
             CE[Context Engine RAG]
@@ -230,43 +231,51 @@ graph TB
 
 | Module | Primary Responsibility | Key Components |
 |--------|----------------------|----------------|
-| **kernel_api** | Communication layer and state orchestration | FastAPI Server, State Providers, ProxyWar Validator, Async Checkpointing |
-| **kernel_genesis** | World lore and knowledge infrastructure | GGUF Inference, Vector Store, World Bible, Context Engine |
+| **kernel_api** | Communication layer and state orchestration | FastAPI Server, State Providers, ProxyWar Validator, Async Checkpointing, TaskManager, TaskSubscription |
+| **kernel_genesis** | World lore and knowledge infrastructure | LiteLLM Inference, Vector Store, World Bible, Context Engine |
 | **kernel_agents** | NPC cognitive architecture | Persona Injection, Memory Management, Hybrid Planning |
 | **kernel_pcg** | Narrative-to-scene translation | Predicate Extraction, Parameter Mapping, Affordance Alignment |
 | **kernel_eval** | System evaluation and validation | Coherence Validation, Latency Profiling, Competence Testing |
 
 ### 3.3 Data Flow Architecture
 
+#### 3.3.1 Async Task Delegation Flow
+
 ```mermaid
 sequenceDiagram
     participant GE as Game Engine
     participant API as kernel_api
-    participant PV as ProxyWar Validator
+    participant TM as TaskManager
+    participant WS as WebSocket
     participant GEN as kernel_genesis
-    participant AGT as kernel_agents
-    participant VDB as Vector Store
+    participant LLM as LLMEngine
 
-    Note over GE,VDB: Real-time Dialogue Flow
+    Note over GE,LLM: Async Dialogue Generation
     
-    GE->>API: Player Action Event
-    API->>SP: Serialize State
-    SP->>GEN: Query Context
-    GEN->>VDB: Embedding Search
-    VDB-->>GEN: Relevant Context
-    GEN->>AGT: NPC Decision Request
-    AGT->>AGT: Memory Retrieval
-    AGT->>GEN: LLM Inference
-    GEN-->>API: Generated Response
-    API->>PV: Validate Action
-    PV->>GE: Physical Validation
-    GE-->>PV: Valid/Invalid
-    alt Action Valid
-        PV-->>API: Approved
-        API-->>GE: Execute Action
-    else Action Invalid
-        PV-->>API: Rejected + Fallback
-        API-->>GE: Fallback Action
+    GE->>API: POST /dialogue/async
+    API->>TM: create_task
+    TM->>TM: Generate task_id
+    TM->>TM: Queue background task
+    TM-->>API: task_id
+    API-->>GE: 202 Accepted + task_id
+    
+    par WebSocket Streaming
+        GE->>WS: subscribe task_id
+        WS-->>GE: subscribed
+        TM->>GEN: _execute_task (async)
+        GEN->>LLM: generate with stream=True
+        loop Token Generation
+            LLM-->>TM: token
+            TM->>WS: task_token event
+            WS-->>GE: Display token
+        end
+        TM->>WS: task_complete event
+        WS-->>GE: Finalize dialogue
+    and REST Polling (optional)
+        GE->>API: GET /tasks/task_id
+        API-->>GE: status: RUNNING
+        GE->>API: GET /tasks/task_id
+        API-->>GE: status: COMPLETED + result
     end
 ```
 
@@ -280,7 +289,7 @@ sequenceDiagram
 |-------|------------|---------|---------|
 | **Runtime** | Python | 3.13 | Primary language with GIL improvements |
 | **API Framework** | FastAPI | 0.115+ | Async REST/WebSocket server |
-| **Inference Backend** | llama-cpp-python | 0.3+ | GGUF model loading and inference |
+| **Inference Backend** | LiteLLM | 1.0+ | Unified interface for LLM providers |
 | **Vector Database** | ChromaDB | 0.5+ | Local vector storage and retrieval |
 | **Embedding Model** | bge-large-en-v1.5 | - | Semantic text embeddings |
 | **Data Validation** | Pydantic | 2.0+ | Schema validation and serialization |
@@ -303,10 +312,10 @@ sequenceDiagram
 | Component | Minimum | Recommended | Notes |
 |-----------|---------|-------------|-------|
 | **CPU** | 4 cores | 8+ cores | Async operations benefit from multiple cores |
-| **RAM** | 16GB | 32GB | Vector store and model loading |
-| **GPU** | 8GB VRAM | 16GB VRAM | Apple Silicon M2+ or NVIDIA RTX 3080+ |
-| **Storage** | 50GB SSD | 100GB SSD | Model weights and vector persistence |
-| **Platform** | x86_64/ARM64 | Apple Silicon preferred | Metal backend for M-series |
+| **RAM** | 8GB | 16GB+ | Vector store and runtime (less if using cloud APIs) |
+| **GPU** | Optional | 8GB+ VRAM | Required only for local models via Ollama |
+| **Storage** | 10GB SSD | 50GB SSD | Vector persistence (model storage optional) |
+| **Platform** | x86_64/ARM64 | Any | LiteLLM supports all platforms via cloud APIs |
 
 ---
 
@@ -489,8 +498,8 @@ flowchart TB
 | **GDPR Compliance** | ✓ Pass | No personal data leaves device |
 | **CCPA Compliance** | ✓ Pass | No data sale or sharing |
 | **COPPA Compliance** | ✓ Pass | No data collection from minors |
-| **API Key Security** | ✓ Pass | No external API keys at runtime |
-| **Model Licensing** | ⚠ Review | Verify GGUF model licenses |
+| **API Key Security** | ✓ Pass | API keys via environment variables |
+| **Model Licensing** | ⚠ Review | Verify model licenses per provider |
 
 ---
 
@@ -499,7 +508,7 @@ flowchart TB
 | Term | Definition |
 |------|------------|
 | **DataStates-LLM** | Research framework for lazy async checkpointing of LLM state |
-| **GGUF** | GPT-Generated Unified Format for quantized model weights |
+| **LiteLLM** | Unified interface for multiple LLM providers (OpenAI, Anthropic, Ollama, etc.) |
 | **O-R-O Predicate** | Object-Relation-Object triple for semantic scene description |
 | **ProxyWar** | Orchestration pattern for rule enforcement between LLM and engine |
 | **RAG** | Retrieval-Augmented Generation for context-aware inference |
@@ -514,7 +523,7 @@ flowchart TB
 2. Wang, X. (2026). "ProxyWar: Rule Enforcement for LLM-Game Integration"
 3. Munk, L. (2025). "Narrative-to-Scene: O-R-O Predicate Parsing for Procedural Generation"
 4. Park, J.S. et al. (2023). "Generative Agents: Interactive Simulacra of Human Behavior"
-5. llama.cpp Documentation: https://github.com/ggerganov/llama.cpp
+5. LiteLLM Documentation: https://docs.litellm.ai
 6. ChromaDB Documentation: https://docs.trychroma.com
 7. FastAPI Documentation: https://fastapi.tiangolo.com
 

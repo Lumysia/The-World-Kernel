@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import statistics
 import uuid
-from pathlib import Path
 from typing import Any
 
 from kernel_api.config import load_eval_config
@@ -47,24 +46,17 @@ class NarrativeCoherenceEvaluator:
 
     def __init__(
         self,
-        judge_model_path: str | None = None,
+        judge_model: str | None = None,
         vector_store: VectorStore | None = None,
     ) -> None:
         self._vector_store = vector_store
         self._judge_engine: LLMEngine | None = None
         self._config = load_eval_config()
-        self._judge_model_path = (
-            Path(judge_model_path)
-            if judge_model_path
-            else self._config.judge_model_path
-        )
+        self._judge_model = judge_model if judge_model else self._config.judge_model
 
     def _get_judge_engine(self) -> LLMEngine:
         if self._judge_engine is None:
-            config = ModelConfig(
-                model_path=self._judge_model_path,
-                quantization="Q4_K_M",
-            )
+            config = ModelConfig(model=self._judge_model)
             self._judge_engine = LLMEngine(primary_config=config)
         return self._judge_engine
 

@@ -79,7 +79,7 @@
 ```mermaid
 graph TB
     subgraph Genesis[kernel_genesis - Genesis Engine]
-        LLM[GGUF Inference]
+        LLM[LiteLLM Inference]
         VDB[ChromaDB Vector Store]
     end
     
@@ -262,7 +262,7 @@ sequenceDiagram
 
 | Component | Description | Implementation |
 |-----------|-------------|----------------|
-| **Judge Model** | Smaller LLM specialized for evaluation | Quantized 7B GGUF model with evaluation fine-tuning |
+| **Judge Model** | LLM specialized for evaluation | LiteLLM with model like `openai/gpt-4o` or `anthropic/claude-3` |
 | **Evaluation Prompts** | Structured prompts for each dimension | Template-based prompts with few-shot examples |
 | **Scoring Rubric** | Standardized 0-1 scale with criteria | Dimension-specific rubrics with anchor points |
 | **Consistency Checks** | Multi-pass evaluation for reliability | 3 independent evaluations with variance threshold |

@@ -7,7 +7,7 @@ from __future__ import annotations
 import random
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -20,6 +20,10 @@ from kernel_genesis.schemas import (
     LocationEntity,
     NPCEntity,
 )
+
+if TYPE_CHECKING:
+    from kernel_genesis.inference import LLMEngine
+    from kernel_genesis.vectordb import VectorStore
 
 
 class SynthesisConfig(BaseModel):
@@ -54,7 +58,11 @@ class WorldState(BaseModel):
 class WorldSynthesizer:
     """Multi-phase world generation engine with coherence validation."""
 
-    def __init__(self, llm_engine: Any = None, vector_store: Any = None) -> None:
+    def __init__(
+        self,
+        llm_engine: LLMEngine | None = None,
+        vector_store: VectorStore | None = None,
+    ) -> None:
         self._llm_engine = llm_engine
         self._vector_store = vector_store
         self._rng: random.Random = random.Random()

@@ -28,22 +28,22 @@
 
 ### 1.1 Deployment Philosophy
 
-The World Kernel implements a **local-first, offline-capable** deployment model designed to eliminate external API dependencies, ensure complete data privacy, and operate on consumer-grade hardware. This architecture prioritizes user sovereignty over data while maintaining real-time performance for interactive gameplay.
+The World Kernel implements a **flexible deployment model** supporting both local and cloud-based LLM providers through LiteLLM. This architecture allows users to choose between local models (via Ollama) for privacy and cost savings, or cloud APIs (OpenAI, Anthropic) for quality and convenience.
 
 | Principle | Implementation | Benefit |
 |-----------|----------------|---------|
-| **Local-First** | All inference and storage on local machine | Zero API costs, complete data ownership |
-| **Offline Operation** | Full functionality without network | No internet dependency, privacy guaranteed |
+| **Provider Flexibility** | LiteLLM unified interface | Choose between local or cloud providers |
+| **Local Option** | Ollama integration for local models | Zero API costs, complete privacy |
+| **Cloud Option** | OpenAI, Anthropic, Azure support | Best quality, no hardware requirements |
 | **No Telemetry** | Disabled by default, no data egress | User privacy preserved |
-| **Consumer Hardware** | Optimized for Apple Silicon and NVIDIA GPUs | Accessible deployment target |
 
 ### 1.2 Key Deployment Principles
 
 | Principle | Description | Enforcement |
 |-----------|-------------|-------------|
-| **Zero API Costs** | No external API calls at runtime | Local GGUF inference, local vector store |
-| **Privacy by Design** | No data leaves the machine | Network isolation, no telemetry |
-| **Consumer Hardware** | Runs on gaming PCs and Macs | Quantized models, memory-efficient design |
+| **Flexible Costs** | Choose local (free) or cloud (pay-per-use) | Configure provider via environment variables |
+| **Privacy Options** | Local models keep data on machine | Use Ollama for complete privacy |
+| **Minimal Hardware** | Cloud APIs need no GPU | Local models run on consumer hardware |
 | **Deterministic Deployment** | Reproducible installation | Pinned dependencies, version locking |
 
 ### 1.3 Target Platforms
@@ -68,49 +68,51 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 
 ## 2. Hardware Requirements
 
-### 2.1 Minimum Requirements
+### 2.1 Minimum Requirements (Cloud API Mode)
 
 | Component | Requirement | Purpose |
 |-----------|------------|---------|
-| **CPU** | 4 cores, 2.5GHz+ | Async I/O, state serialization, background tasks |
-| **RAM** | 16GB DDR4 | Model loading, vector store, runtime overhead |
-| **GPU VRAM** | 8GB | 7B parameter model at 4-bit quantization |
-| **Storage** | 50GB SSD | Model weights, vector database, checkpoints |
-| **Network** | Not required | Offline operation supported |
+| **CPU** | 2 cores, 2.0GHz+ | Async I/O, state serialization |
+| **RAM** | 4GB DDR4 | Vector store, runtime overhead |
+| **GPU** | Not required | Cloud APIs handle inference |
+| **Storage** | 10GB SSD | Vector database, checkpoints |
+| **Network** | Required | API calls to cloud providers |
 
-### 2.2 Recommended Requirements
+### 2.2 Minimum Requirements (Local Model Mode)
+
+| Component | Requirement | Purpose |
+|-----------|------------|---------|
+| **CPU** | 4 cores, 2.5GHz+ | Async I/O, state serialization, inference |
+| **RAM** | 16GB DDR4 | Model loading, vector store, runtime |
+| **GPU VRAM** | 8GB (optional) | Accelerated local inference via Ollama |
+| **Storage** | 50GB SSD | Local models, vector database, checkpoints |
+| **Network** | Not required | Offline operation with local models |
+
+### 2.3 Recommended Requirements (Local Model Mode)
 
 | Component | Requirement | Purpose |
 |-----------|------------|---------|
 | **CPU** | 8+ cores, 3.0GHz+ | Parallel inference, reduced latency |
-| **RAM** | 32GB DDR4/DDR5 | Larger models, multiple collections, caching |
-| **GPU VRAM** | 16GB+ | 13B parameter models, batch inference |
-| **Storage** | 100GB NVMe SSD | Fast model loading, vector search performance |
-| **Platform** | Apple Silicon M2+ | Unified memory architecture, Metal performance |
+| **RAM** | 32GB DDR4/DDR5 | Larger models, multiple collections |
+| **GPU VRAM** | 16GB+ | Larger local models via Ollama |
+| **Storage** | 100GB NVMe SSD | Multiple local models, fast loading |
+| **Platform** | Apple Silicon M2+ or NVIDIA RTX | Hardware acceleration for local models |
 
-### 2.3 GPU Compatibility Matrix
+### 2.4 Provider Selection Guide
 
-| GPU Type | Models | Quantization | Performance Tier | Notes |
-|----------|--------|--------------|------------------|-------|
-| **Apple M2 Pro** | 7B-13B | 4-bit Q4_K_M | Excellent | Unified memory, 16GB+ recommended |
-| **Apple M2 Max** | 7B-34B | 4-bit Q4_K_M | Excellent | 32GB+ unified memory |
-| **Apple M3 Pro** | 7B-13B | 4-bit Q4_K_M | Excellent | Enhanced GPU cores |
-| **Apple M3 Max** | 7B-34B | 4-bit Q4_K_M | Excellent | Best Apple Silicon option |
-| **NVIDIA RTX 3060** | 7B | 4-bit Q4_K_M | Good | 12GB VRAM required |
-| **NVIDIA RTX 3070** | 7B | 4-bit Q4_K_M | Good | 8GB VRAM sufficient |
-| **NVIDIA RTX 3080** | 7B-13B | 4-bit Q4_K_M | Excellent | 10GB+ VRAM recommended |
-| **NVIDIA RTX 3090** | 7B-34B | 4-bit Q4_K_M | Excellent | 24GB VRAM for larger models |
-| **NVIDIA RTX 4070** | 7B-13B | 4-bit Q4_K_M | Excellent | 12GB VRAM |
-| **NVIDIA RTX 4080** | 7B-34B | 4-bit Q4_K_M | Excellent | 16GB VRAM |
-| **NVIDIA RTX 4090** | 7B-70B | 4-bit Q4_K_M | Premium | 24GB VRAM for largest models |
-| **AMD RX 6800** | 7B | 4-bit Q4_K_M | Experimental | ROCm support limited |
-| **AMD RX 7900** | 7B-13B | 4-bit Q4_K_M | Experimental | ROCm support improving |
+| Provider | Model Examples | Cost | Privacy | Quality | Use Case |
+|----------|----------------|------|---------|---------|----------|
+| **OpenAI** | gpt-4o, gpt-4-turbo, gpt-3.5-turbo | Per-token | Cloud | Excellent | Production, best quality |
+| **Anthropic** | claude-3-opus, claude-3-sonnet | Per-token | Cloud | Excellent | Production, long context |
+| **Azure OpenAI** | Same as OpenAI | Per-token | Cloud | Excellent | Enterprise, compliance |
+| **Ollama (local)** | llama3, qwen2.5, mistral | Free | Local | Good | Privacy, offline, cost savings |
+| **vLLM (local)** | Various open models | Free | Local | Good | High-throughput local inference |
 
-### 2.4 Storage Requirements
+### 2.5 Storage Requirements
 
 | Data Type | Size | Growth Rate | Location |
 |-----------|------|-------------|----------|
-| **GGUF Model Weights** | 4-20GB per model | Static | `./models/` |
+| **Local Models (Ollama)** | 4-20GB per model | Static | `~/.ollama/models/` |
 | **Embedding Model** | 1.34GB | Static | `./models/embeddings/` |
 | **ChromaDB Vector Store** | 1-5GB initial | 10-50MB per session | `./data/chroma/` |
 | **Checkpoint Files** | 10-100MB each | 1-5MB per save | `./data/checkpoints/` |
@@ -118,17 +120,17 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 | **Log Files** | 10-100MB | 5-20MB per day | `./logs/` |
 | **Configuration** | <1MB | Static | `./config/` |
 
-### 2.5 Memory Allocation Guidelines
+### 2.6 Memory Allocation Guidelines
 
-| Component | Minimum Allocation | Recommended | Peak Usage |
-|-----------|-------------------|-------------|------------|
-| **LLM Model** | 4GB (7B Q4) | 8GB (13B Q4) | 16GB (34B Q4) |
+| Component | Cloud Mode | Local Mode (7B) | Local Mode (13B) |
+|-----------|------------|-----------------|------------------|
+| **LLM Model** | 0 (cloud) | 4-6GB | 8-10GB |
 | **Embedding Model** | 1.5GB | 1.5GB | 1.5GB |
-| **ChromaDB** | 500MB | 2GB | 4GB |
-| **Python Runtime** | 500MB | 1GB | 2GB |
-| **FastAPI Server** | 200MB | 500MB | 1GB |
-| **System Overhead** | 2GB | 4GB | 4GB |
-| **Total** | ~9GB | ~17GB | ~28GB |
+| **ChromaDB** | 500MB | 500MB-2GB | 500MB-2GB |
+| **Python Runtime** | 500MB | 500MB-1GB | 500MB-1GB |
+| **FastAPI Server** | 200MB | 200-500MB | 200-500MB |
+| **System Overhead** | 1GB | 2GB | 2GB |
+| **Total** | ~4GB | ~10GB | ~16GB |
 
 ---
 
@@ -160,7 +162,7 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 |---------|---------|---------|-----------------|
 | **fastapi** | 0.115+ | Async REST/WebSocket framework | `pip install fastapi` |
 | **uvicorn** | 0.30+ | ASGI server | `pip install uvicorn[standard]` |
-| **llama-cpp-python** | 0.3+ | GGUF model inference | See platform-specific commands |
+| **litellm** | 1.0+ | Unified LLM interface | `pip install litellm` |
 | **chromadb** | 0.5+ | Vector database | `pip install chromadb` |
 | **pydantic** | 2.0+ | Data validation | `pip install pydantic` |
 | **httpx** | 0.27+ | Async HTTP client | `pip install httpx` |
@@ -169,91 +171,117 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 | **watchdog** | 5+ | File system monitoring | `pip install watchdog` |
 | **structlog** | 24+ | Structured logging | `pip install structlog` |
 | **pytest** | 8+ | Testing framework | `pip install pytest pytest-asyncio` |
-| **sentence-transformers** | 2.2+ | Embedding generation | `pip install sentence-transformers` |
 
-### 3.4 Platform-Specific llama-cpp-python Installation
+### 3.4 Local Model Setup (Optional - for Ollama)
 
-| Platform | Install Command | Notes |
-|----------|-----------------|-------|
-| **macOS Apple Silicon** | `CMAKE_ARGS="-DLLAMA_METAL=on" pip install llama-cpp-python` | Metal GPU acceleration |
-| **macOS Intel** | `pip install llama-cpp-python` | CPU only |
-| **Windows CUDA** | `CMAKE_ARGS="-DLLAMA_CUBLAS=on" pip install llama-cpp-python` | CUDA GPU acceleration |
-| **Linux CUDA** | `CMAKE_ARGS="-DLLAMA_CUBLAS=on" pip install llama-cpp-python` | CUDA GPU acceleration |
-| **Linux ROCm** | `CMAKE_ARGS="-DLLAMA_HIPBLAS=on" pip install llama-cpp-python` | AMD GPU acceleration |
-| **CPU Only** | `pip install llama-cpp-python` | Fallback for all platforms |
+For local model support, install Ollama separately:
 
-### 3.5 System Libraries
+| Platform | Installation | Notes |
+|----------|--------------|-------|
+| **macOS** | Download from ollama.ai | Native Apple Silicon support |
+| **Windows** | Download from ollama.ai | Native Windows support |
+| **Linux** | `curl -fsSL https://ollama.ai/install.sh \| sh` | Native Linux support |
 
-| Library | Purpose | Installation |
-|---------|---------|--------------|
-| **CUDA Toolkit** | NVIDIA GPU support | Download from NVIDIA website |
-| **cuDNN** | Deep learning primitives | Included with CUDA |
-| **Metal** | Apple GPU framework | Included with macOS |
-| **ROCm** | AMD GPU support | Download from AMD website |
-| **OpenMP** | Parallel processing | `brew install libomp` (macOS) / `apt install libomp-dev` (Ubuntu) |
+After installing Ollama, pull models:
+```bash
+ollama pull llama3
+ollama pull qwen2.5
+```
+
+### 3.5 API Key Configuration
+
+| Provider | Environment Variable | How to Obtain |
+|----------|---------------------|---------------|
+| **Universal** | `LITELLM_API_KEY` | Optional override for any provider |
+| **OpenAI** | `OPENAI_API_KEY` | https://platform.openai.com/api-keys |
+| **Anthropic** | `ANTHROPIC_API_KEY` | https://console.anthropic.com/settings/keys |
+| **Azure OpenAI** | `AZURE_API_KEY`, `AZURE_API_BASE` | Azure Portal |
+| **Other** | Provider-specific | See LiteLLM documentation |
+
+LiteLLM automatically reads provider-specific environment variables when making API calls. The `LITELLM_API_KEY` is an optional universal override for explicit key passing.
 
 ---
 
 ## 4. Model Deployment
 
-### 4.1 GGUF Model Selection
+### 4.1 LiteLLM Model Selection
 
-| Model | Parameters | Quantization | Size | Use Case | VRAM Required |
-|-------|------------|--------------|------|----------|---------------|
-| **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** | 4B | Q4_K_M | 2.5GB | Primary dialogue model, uncensored | 5GB |
-| **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** | 4B | Q5_K_M | 3.0GB | Higher quality dialogue | 6GB |
-| **Mistral-7B-Instruct-v0.3** | 7B | Q4_K_M | 4.4GB | Alternative dialogue model | 6GB |
-| **Mistral-7B-Instruct-v0.3** | 7B | Q5_K_M | 5.3GB | Higher quality dialogue | 7GB |
-| **Llama-3.1-8B-Instruct** | 8B | Q4_K_M | 4.9GB | High-quality dialogue | 7GB |
-| **Llama-3.1-8B-Instruct** | 8B | Q5_K_M | 5.8GB | Premium dialogue quality | 8GB |
-| **Mistral-Nemo-12B-Instruct** | 12B | Q4_K_M | 7.4GB | Complex reasoning | 10GB |
-| **Llama-3.1-13B-Instruct** | 13B | Q4_K_M | 7.4GB | Best quality/speed balance | 10GB |
-| **Qwen2.5-14B-Instruct** | 14B | Q4_K_M | 8.5GB | Multilingual support | 12GB |
-| **Gemma-2-27B-Instruct** | 27B | Q4_K_M | 15GB | Judge model for evaluation | 18GB |
-| **Llama-3.1-70B-Instruct** | 70B | Q4_K_M | 40GB | Premium tier (RTX 4090) | 42GB |
+| Model | LiteLLM Identifier | Provider | Use Case | Cost |
+|-------|-------------------|----------|----------|------|
+| **GPT-4o** | `openai/gpt-4o` | OpenAI | Primary dialogue, best quality | Per-token |
+| **GPT-4 Turbo** | `openai/gpt-4-turbo` | OpenAI | Complex reasoning | Per-token |
+| **GPT-3.5 Turbo** | `openai/gpt-3.5-turbo` | OpenAI | Cost-effective dialogue | Per-token |
+| **Claude 3 Opus** | `anthropic/claude-3-opus` | Anthropic | Premium quality | Per-token |
+| **Claude 3 Sonnet** | `anthropic/claude-3-sonnet` | Anthropic | Balanced quality/cost | Per-token |
+| **Llama 3** | `ollama/llama3` | Ollama (local) | Free, private | Free |
+| **Qwen 2.5** | `ollama/qwen2.5` | Ollama (local) | Free, multilingual | Free |
+| **Mistral** | `ollama/mistral` | Ollama (local) | Free, fast | Free |
 
-### 4.2 Model Download & Verification
-
-| Step | Action | Command/Method |
-|------|--------|----------------|
-| 1 | Create models directory | `mkdir -p models/llm models/embeddings` |
-| 2 | Download GGUF model | `huggingface-cli download <repo> <file> --local-dir models/llm/` |
-| 3 | Verify file integrity | `sha256sum -c checksums.txt` |
-| 4 | Test model loading | `python -c "from llama_cpp import Llama; Llama('models/llm/model.gguf')"` |
-| 5 | Benchmark inference | `python scripts/benchmark_model.py --model models/llm/model.gguf` |
-
-### 4.3 Model Download Sources
-
-| Model | HuggingFace Repository | Recommended File |
-|-------|------------------------|------------------|
-| **Qwen3.5-4B-Uncensored-HauhauCS-Aggressive** | `HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive` | `Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` |
-| **Mistral-7B-Instruct-v0.3** | `bartowski/Mistral-7B-Instruct-v0.3-GGUF` | `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf` |
-| **Llama-3.1-8B-Instruct** | `bartowski/Llama-3.1-8B-Instruct-GGUF` | `Llama-3.1-8B-Instruct-Q4_K_M.gguf` |
-| **Llama-3.1-13B-Instruct** | `bartowski/Llama-3.1-13B-Instruct-GGUF` | `Llama-3.1-13B-Instruct-Q4_K_M.gguf` |
-| **Gemma-2-27B-Instruct** | `bartowski/gemma-2-27b-it-GGUF` | `gemma-2-27b-it-Q4_K_M.gguf` |
-
-### 4.4 Model Loading Configuration
-
-| Parameter | Value | Purpose |
-|-----------|-------|---------|
-| **n_ctx** | 4096 | Context window size |
-| **n_gpu_layers** | -1 (all) | GPU offloading for all layers |
-| **n_batch** | 512 | Batch size for prompt processing |
-| **n_threads** | 4-8 | CPU threads for fallback |
-| **f16_kv** | True | Use FP16 for KV cache |
-| **use_mmap** | True | Memory-mapped model loading |
-| **use_mlock** | False | Memory locking (requires root) |
-| **verbose** | False | Suppress debug output |
-
-### 4.5 Embedding Model Setup
+### 4.2 Model Configuration
 
 | Step | Action | Configuration |
 |------|--------|---------------|
-| 1 | Download embedding model | `sentence-transformers download Qwen/Qwen3-Embedding-0.6B` |
-| 2 | Configure model path | `EMBEDDING_MODEL_PATH=./models/embeddings/Qwen3-Embedding-0.6B` |
-| 3 | Set embedding dimension | `EMBEDDING_DIM=1024` |
+| 1 | Set environment variables | `export OPENAI_API_KEY=sk-...` (provider-specific) or `export LITELLM_API_KEY=...` (universal) |
+| 2 | Configure primary model | `LITELLM_MODEL=openai/gpt-4o` |
+| 3 | Configure fallbacks | `LITELLM_FALLBACKS=["openai/gpt-3.5-turbo", "ollama/llama3"]` |
+| 4 | Test connection | `python -c "import litellm; print(litellm.completion('openai/gpt-4o', messages=[{'role': 'user', 'content': 'test'}]))"` |
+
+### 4.3 Local Model Setup (Ollama)
+
+| Step | Action | Command |
+|------|--------|---------|
+| 1 | Install Ollama | Download from ollama.ai |
+| 2 | Pull model | `ollama pull llama3` |
+| 3 | Verify model | `ollama list` |
+| 4 | Test inference | `ollama run llama3 "Hello"` |
+| 5 | Configure in app | `LITELLM_MODEL=ollama/llama3` |
+
+### 4.4 LiteLLM Configuration Parameters
+
+| Parameter | Value | Purpose |
+|-----------|-------|---------|
+| **model** | Provider/model string | Model identifier (e.g., `openai/gpt-4o`) |
+| **temperature** | 0.7 | Sampling temperature |
+| **max_tokens** | 1024 | Maximum tokens to generate |
+| **top_p** | 0.9 | Nucleus sampling |
+| **stream** | True | Enable streaming responses |
+| **timeout** | 30 | Request timeout in seconds |
+| **max_retries** | 3 | Retry attempts on failure |
+
+### 4.5 Embedding Model Setup
+
+LiteLLM provides a unified interface for embeddings from multiple providers. No local model download is required when using cloud providers.
+
+| Step | Action | Configuration |
+|------|--------|---------------|
+| 1 | Set embedding model | `LITELLM_EMBEDDING_MODEL=openai/text-embedding-3-small` |
+| 2 | Configure API key | `OPENAI_API_KEY=sk-...` (or provider-specific key) |
+| 3 | Set embedding dimension | `EMBEDDING_DIM=1536` (model-specific) |
 | 4 | Configure batch size | `EMBEDDING_BATCH_SIZE=32` |
 | 5 | Test embedding generation | `python scripts/test_embeddings.py` |
+
+#### 4.5.1 Embedding Provider Options
+
+| Provider | Model String | Dimensions | Cost | Use Case |
+|----------|--------------|------------|------|----------|
+| **OpenAI** | `openai/text-embedding-3-small` | 1536 | Low | Default, cost-effective |
+| **OpenAI** | `openai/text-embedding-3-large` | 3072 | Medium | Higher quality |
+| **Azure** | `azure/<deployment-name>` | Varies | Varies | Enterprise compliance |
+| **Cohere** | `cohere/embed-english-v3.0` | 1024 | Low | Alternative provider |
+| **Ollama** | `ollama/nomic-embed-text` | 768 | Free | Local, offline |
+
+#### 4.5.2 Local Embedding with Ollama
+
+For offline embedding generation, use Ollama with embedding-capable models:
+
+```bash
+# Pull an embedding model
+ollama pull nomic-embed-text
+
+# Configure environment
+export LITELLM_EMBEDDING_MODEL=ollama/nomic-embed-text
+export OLLAMA_API_BASE=http://localhost:11434
+```
 
 ### 4.6 Model Hot-Swap Strategy
 
@@ -266,20 +294,32 @@ The World Kernel implements a **local-first, offline-capable** deployment model 
 
 ---
 
-## 5. Local-First Architecture
+## 5. Deployment Architecture
 
-### 5.1 Offline Operation Guarantees
+### 5.1 Deployment Mode Comparison
 
-| Feature | Offline Support | Fallback | Implementation |
-|---------|-----------------|----------|----------------|
-| **LLM Inference** | ✓ Full | N/A | Local GGUF models |
-| **Embedding Generation** | ✓ Full | N/A | Local sentence-transformers |
-| **Vector Search** | ✓ Full | N/A | Local ChromaDB |
-| **World Generation** | ✓ Full | N/A | Local inference |
-| **NPC Dialogue** | ✓ Full | N/A | Local inference |
-| **Checkpoint Save/Load** | ✓ Full | N/A | Local file system |
-| **Configuration** | ✓ Full | N/A | Local YAML/JSON |
-| **Discord Cloud Sync** | ✗ Requires network | Queue for later | Optional feature |
+| Feature | Cloud Mode | Local Mode (Ollama) | Hybrid Mode |
+|---------|------------|---------------------|-------------|
+| **LLM Inference** | Cloud API | Local models | Primary + fallback |
+| **Embedding Generation** | Local | Local | Local |
+| **Vector Search** | Local | Local | Local |
+| **Network Required** | Yes | No | Optional |
+| **Hardware Requirements** | Minimal | GPU recommended | Moderate |
+| **Cost** | Per-token | Free | Mixed |
+| **Privacy** | Cloud processing | Complete | Configurable |
+| **Quality** | Best | Good | Best of both |
+
+### 5.2 Offline Operation (Local Mode)
+
+| Feature | Offline Support | Implementation |
+|---------|-----------------|----------------|
+| **LLM Inference** | ✓ Full | Ollama local models |
+| **Embedding Generation** | ✓ Full | LiteLLM (cloud or Ollama local) |
+| **Vector Search** | ✓ Full | Local ChromaDB |
+| **World Generation** | ✓ Full | Local inference |
+| **NPC Dialogue** | ✓ Full | Local inference |
+| **Checkpoint Save/Load** | ✓ Full | Local file system |
+| **Configuration** | ✓ Full | Local YAML/JSON |
 
 ### 5.2 Data Locality
 
@@ -315,7 +355,7 @@ flowchart TB
         
         subgraph WorldKernel[World Kernel - Python]
             API[FastAPI Server]
-            LLM[GGUF Inference]
+            LLM[LiteLLM Inference]
             VDB[ChromaDB]
             CP[Checkpoint Engine]
         end
@@ -389,10 +429,10 @@ flowchart TB
     end
     
     subgraph MODELS Details
-        MODELS --> LLM[Download GGUF Model]
-        MODELS --> EMBED[Download Embedding Model]
-        LLM --> VERIFY_MODEL[Verify Model Checksum]
-        EMBED --> VERIFY_EMBED[Verify Embedding Model]
+        MODELS --> API[Configure API Keys]
+        MODELS --> OLLAMA[Install Ollama (optional)]
+        API --> TEST[Test API Connection]
+        OLLAMA --> PULL[Pull Local Models]
     end
     
     subgraph CONFIG Details
@@ -408,17 +448,17 @@ flowchart TB
 |------|--------|---------|--------------|
 | 1 | Clone repository | `git clone <repo-url>` | `ls -la` |
 | 2 | Create virtual environment | `python -m venv .venv` | `ls .venv` |
-| 3 | Activate environment | `source .venv/bin/activate` | `which python` |
-| 4 | Install base dependencies | `pip install -r requirements.txt` | `pip list` |
-| 5 | Install llama-cpp-python | See platform-specific command | `python -c "import llama_cpp"` |
-| 6 | Create directory structure | `mkdir -p models data logs config` | `ls -R` |
-| 7 | Download LLM model | `huggingface-cli download ...` | `ls models/llm/` |
-| 8 | Download embedding model | `python -c "from sentence_transformers import ..."` | `ls models/embeddings/` |
+| 3 | Activate environment | `source .venv/bin/activate` (Unix) or `.venv\Scripts\activate` (Windows) | `which python` |
+| 4 | Install dependencies | `pip install -r requirements.txt` | `pip list` |
+| 5 | Set API keys | `export OPENAI_API_KEY=sk-...` or `export LITELLM_API_KEY=...` | `echo $OPENAI_API_KEY` |
+| 6 | (Optional) Install Ollama | Download from ollama.ai | `ollama --version` |
+| 7 | (Optional) Pull local model | `ollama pull llama3` | `ollama list` |
+| 8 | Create directory structure | `mkdir -p data logs config` | `ls -R` |
 | 9 | Copy configuration template | `cp config/config.yaml.example config/config.yaml` | `cat config/config.yaml` |
 | 10 | Edit configuration | Edit `config/config.yaml` | Validate YAML |
 | 11 | Initialize vector store | `python scripts/init_chroma.py` | `ls data/chroma/` |
 | 12 | Run tests | `pytest tests/` | All tests pass |
-| 13 | Start server | `uvicorn main:app --host 0.0.0.0 --port 8000` | `curl localhost:8000/health` |
+| 13 | Start server | `uvicorn main:app --host 127.0.0.1 --port 8000` | `curl localhost:8000/health` |
 
 ### 6.3 Configuration Files
 
@@ -438,14 +478,17 @@ flowchart TB
 | `WORLD_KERNEL_LOG_LEVEL` | Logging level | `INFO` | No |
 | `WORLD_KERNEL_HOST` | Server bind address | `127.0.0.1` | No |
 | `WORLD_KERNEL_PORT` | Server port | `8000` | No |
-| `MODEL_PATH` | Primary LLM model path | `./models/llm/` | Yes |
-| `EMBEDDING_MODEL_PATH` | Embedding model path | `./models/embeddings/` | Yes |
+| `LITELLM_MODEL` | Primary LLM model | `openai/gpt-4o` | Yes |
+| `LITELLM_API_KEY` | Universal API key (optional override) | - | No |
+| `OPENAI_API_KEY` | OpenAI API key | - | For OpenAI |
+| `ANTHROPIC_API_KEY` | Anthropic API key | - | For Anthropic |
+| `AZURE_API_KEY` | Azure OpenAI key | - | For Azure |
+| `AZURE_API_BASE` | Azure endpoint | - | For Azure |
+| `OLLAMA_API_BASE` | Ollama endpoint | `http://localhost:11434` | For Ollama |
 | `CHROMA_PATH` | ChromaDB storage path | `./data/chroma/` | Yes |
 | `CHECKPOINT_PATH` | Checkpoint storage path | `./data/checkpoints/` | Yes |
 | `LOG_PATH` | Log file directory | `./logs/` | No |
-| `GPU_LAYERS` | GPU offload layers | `-1` (all) | No |
-| `CONTEXT_SIZE` | LLM context window | `4096` | No |
-| `MAX_TOKENS` | Max generation tokens | `512` | No |
+| `MAX_TOKENS` | Max generation tokens | `1024` | No |
 
 ### 6.5 Service Startup Sequence
 
@@ -635,14 +678,13 @@ services:
 
 ### 9.2 Model Licensing
 
-| Model | License | Restrictions | Commercial Use |
-|-------|---------|--------------|----------------|
-| **Llama-3.2-3B** | Llama Community License | <700M users limit | Allowed with license |
-| **Llama-3.1-8B/13B** | Llama Community License | <700M users limit | Allowed with license |
-| **Mistral-7B** | Apache 2.0 | None | Allowed |
-| **Mistral-Nemo-12B** | Apache 2.0 | None | Allowed |
-| **Qwen2.5-14B** | Apache 2.0 | None | Allowed |
-| **Gemma-2-27B** | Gemma Terms of Use | Google terms apply | Allowed with terms |
+| Model/Provider | License | Restrictions | Commercial Use |
+|----------------|---------|--------------|----------------|
+| **OpenAI GPT-4** | OpenAI Terms | Usage-based pricing | Allowed with terms |
+| **Anthropic Claude** | Anthropic Terms | Usage-based pricing | Allowed with terms |
+| **Llama-3.x** | Llama Community License | <700M users limit | Allowed with license |
+| **Mistral** | Apache 2.0 | None | Allowed |
+| **Qwen** | Apache 2.0 | None | Allowed |
 | **bge-large-en-v1.5** | MIT | None | Allowed |
 
 ### 9.3 Dependency Licenses
@@ -651,7 +693,7 @@ services:
 |---------|---------|---------------|-------|
 | **fastapi** | MIT | ✓ Compatible | Permissive |
 | **uvicorn** | BSD-3 | ✓ Compatible | Permissive |
-| **llama-cpp-python** | MIT | ✓ Compatible | Permissive |
+| **litellm** | MIT | ✓ Compatible | Permissive |
 | **chromadb** | Apache 2.0 | ✓ Compatible | Permissive |
 | **pydantic** | MIT | ✓ Compatible | Permissive |
 | **httpx** | BSD-3 | ✓ Compatible | Permissive |
@@ -660,7 +702,6 @@ services:
 | **watchdog** | Apache 2.0 | ✓ Compatible | Permissive |
 | **structlog** | MIT | ✓ Compatible | Permissive |
 | **pytest** | MIT | ✓ Compatible | Dev dependency |
-| **sentence-transformers** | Apache 2.0 | ✓ Compatible | Permissive |
 
 ### 9.4 Compliance Checklist
 
@@ -681,13 +722,13 @@ services:
 
 | Issue | Symptoms | Diagnosis | Resolution |
 |-------|----------|-----------|------------|
-| **Model Load Failure** | Error on startup, OOM | Check VRAM, model size | Use smaller quantization or model |
-| **Slow Inference** | >2s response time | Check GPU utilization | Verify GPU offload, reduce context |
+| **API Key Invalid** | 401 errors on inference | Check API key environment variable | Set correct key, restart |
+| **Rate Limit Exceeded** | 429 errors | Check API usage limits | Wait or upgrade plan, use fallback |
+| **Ollama Not Running** | Connection refused to localhost:11434 | Check Ollama service | `ollama serve` or restart Ollama |
 | **ChromaDB Corruption** | Query errors, missing data | Check disk space, permissions | Restore from backup |
 | **WebSocket Disconnects** | Frequent reconnections | Check network, timeout settings | Increase timeout, check stability |
 | **Memory Leak** | Increasing RAM usage | Profile memory, check references | Restart service, fix code |
 | **Config Parse Error** | Startup failure | Validate YAML syntax | Fix syntax, use linter |
-| **Permission Denied** | File access errors | Check file permissions | `chmod` as needed |
 | **Port Already in Use** | Bind error on startup | Check running processes | Kill process or change port |
 
 ### 10.2 Performance Issues
@@ -695,20 +736,20 @@ services:
 | Issue | Diagnosis | Resolution |
 |-------|-----------|------------|
 | **High CPU Usage** | Profile with `py-spy`, check async blocking | Optimize code, add caching |
-| **High Memory Usage** | Check model size, vector store size | Reduce context, prune collections |
-| **GPU Underutilization** | Check `n_gpu_layers` setting | Set to -1 for full offload |
+| **High Memory Usage** | Check vector store size | Prune collections, reduce cache |
+| **Slow API Response** | Check provider status, network latency | Use fallback provider, enable caching |
 | **Slow Vector Search** | Check collection size, index status | Rebuild index, add HNSW |
 | **Slow Checkpoint Save** | Check disk I/O, file size | Use SSD, enable async mode |
 | **High Latency Variance** | Check for GC pauses, background tasks | Tune GC, reduce background work |
 
-### 10.3 GPU-Specific Issues
+### 10.3 Provider-Specific Issues
 
-| Issue | Platform | Diagnosis | Resolution |
+| Issue | Provider | Diagnosis | Resolution |
 |-------|----------|-----------|------------|
-| **Metal Not Found** | macOS | Check Metal installation | Reinstall llama-cpp-python with Metal |
-| **CUDA Out of Memory** | NVIDIA | Check VRAM, model size | Reduce batch size, use smaller model |
-| **ROCm Compatibility** | AMD | Check ROCm version | Update ROCm, use compatible version |
-| **GPU Driver Crash** | All | Check driver version | Update GPU drivers |
+| **API Timeout** | Cloud | Check network, provider status | Increase timeout, use fallback |
+| **Rate Limited** | OpenAI/Anthropic | Check usage limits | Wait, upgrade plan, or use local |
+| **Ollama Connection Failed** | Local | Check Ollama service running | `ollama serve` or restart |
+| **Model Not Found** | Ollama | Check model is pulled | `ollama pull <model>` |
 
 ### 10.4 Recovery Procedures
 
@@ -725,12 +766,12 @@ services:
 
 | Purpose | Command |
 |---------|---------|
-| Check GPU status | `nvidia-smi` (NVIDIA) / `sudo powermetrics --samplers gpu_power` (macOS) |
+| Check Ollama status | `ollama list` / `curl http://localhost:11434/api/tags` |
+| Test API connection | `python -c "import litellm; print(litellm.completion('openai/gpt-4o', messages=[{'role': 'user', 'content': 'test'}]))"` |
 | Check memory usage | `ps aux | grep python` / `htop` |
 | Check disk usage | `df -h` / `du -sh ./data/*` |
 | Check open ports | `lsof -i :8000` / `netstat -an | grep 8000` |
 | Check logs | `tail -f ./logs/app.log` |
-| Profile inference | `python scripts/profile_inference.py` |
 | Test vector store | `python scripts/test_chroma.py` |
 
 ---
@@ -869,9 +910,10 @@ flowchart LR
 | Run tests | `pytest tests/ -v` |
 | Check health | `curl http://localhost:8000/health` |
 | View logs | `tail -f logs/app.log` |
-| Download model | `huggingface-cli download <repo> <file> --local-dir ./models/llm/` |
+| Set API key | `export OPENAI_API_KEY=sk-...` or `export LITELLM_API_KEY=...` |
+| Pull Ollama model | `ollama pull llama3` |
 | Backup ChromaDB | `python scripts/backup_chroma.py` |
-| Profile inference | `python scripts/profile_inference.py --model ./models/llm/model.gguf` |
+| Test API connection | `python -c "import litellm; ..."` |
 
 ### A.2 Configuration Quick Reference
 
@@ -879,9 +921,8 @@ flowchart LR
 |---------|------|---------|
 | Server host | config.yaml | `127.0.0.1` |
 | Server port | config.yaml | `8000` |
-| Model path | config.yaml | `./models/llm/` |
-| Context size | config.yaml | `4096` |
-| GPU layers | config.yaml | `-1` (all) |
+| Primary model | env var | `openai/gpt-4o` |
+| API keys | env vars | Provider-specific |
 | Log level | logging.yaml | `INFO` |
 
 ---
@@ -899,9 +940,6 @@ the-world-kernel/
 │   ├── chroma/              # ChromaDB storage
 │   ├── checkpoints/         # Game checkpoints
 │   └── world_bible/         # World lore cache
-├── models/
-│   ├── llm/                 # GGUF model files
-│   └── embeddings/          # Embedding model files
 ├── logs/
 │   ├── app.log              # Application logs
 │   ├── access.log           # Access logs
@@ -930,10 +968,10 @@ the-world-kernel/
 3. [TDD-2-Genesis.md](TDD-2-Genesis.md) - Genesis & Knowledge Base
 4. [TDD-5-Eval.md](TDD-5-Eval.md) - Evaluation Framework
 5. [TDD-6-Integration.md](TDD-6-Integration.md) - Integration Specification
-6. llama.cpp Documentation: https://github.com/ggerganov/llama.cpp
+6. LiteLLM Documentation: https://docs.litellm.ai
 7. ChromaDB Documentation: https://docs.trychroma.com
 8. FastAPI Documentation: https://fastapi.tiangolo.com
-9. HuggingFace Hub: https://huggingface.co
+9. Ollama: https://ollama.ai
 
 ---
 

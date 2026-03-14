@@ -2,6 +2,8 @@
 # Evaluation & Profiling Framework for The World Kernel.
 """Evaluation & Profiling Framework module."""
 
+from kernel_eval.coherence import NarrativeCoherenceEvaluator
+from kernel_eval.profiler import LatencyProfiler, profile_async, profile_sync
 from kernel_eval.schemas import (
     CoherenceEvaluation,
     ConsistencyEvaluation,
@@ -25,6 +27,8 @@ __all__ = [
     "EvaluationDimension",
     "EvaluationReport",
     "LatencyMetrics",
+    "LatencyProfiler",
+    "NarrativeCoherenceEvaluator",
     "NarrativeEvaluation",
     "OROMetrics",
     "ResourceMetrics",
@@ -34,4 +38,6 @@ __all__ = [
     "EvalSuite",
     "VoiceAdherenceEvaluation",
     "WorldBuildingEvaluation",
+    "profile_async",
+    "profile_sync",
 ]

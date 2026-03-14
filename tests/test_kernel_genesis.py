@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import uuid
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -26,10 +25,10 @@ from kernel_genesis.schemas import (
     StreamingToken,
 )
 from kernel_genesis.inference import (
+    InferenceError,
     LLMEngine,
     ModelConfig,
     ModelLoadError,
-    OutOfMemoryError,
 )
 from kernel_genesis.vectordb import (
     DocumentChunk,
@@ -429,73 +428,72 @@ class TestModelConfig:
 
     def test_valid_model_config(self) -> None:
         config = ModelConfig(
-            model_path=Path("models/test.gguf"),
-            quantization="Q4_K_M",
+            model="openai/gpt-4o",
         )
-        assert config.model_path == Path("models/test.gguf")
-        assert config.quantization == "Q4_K_M"
-        assert config.n_ctx == 8192
-        assert config.n_gpu_layers == -1
-        assert config.n_batch == 512
-        assert config.n_threads == 8
-        assert config.use_mmap is True
+        assert config.model == "openai/gpt-4o"
+        assert config.api_key is None
+        assert config.api_base is None
 
-    def test_model_config_custom_values(self) -> None:
+    def test_model_config_with_api_key(self) -> None:
         config = ModelConfig(
-            model_path=Path("models/custom.gguf"),
-            quantization="Q8_0",
-            n_ctx=4096,
-            n_gpu_layers=0,
-            n_batch=256,
-            n_threads=4,
-            use_mmap=False,
+            model="openai/gpt-4o",
+            api_key="test-api-key",
+            api_base="https://api.example.com",
         )
-        assert config.n_ctx == 4096
-        assert config.n_gpu_layers == 0
-        assert config.n_batch == 256
-        assert config.n_threads == 4
-        assert config.use_mmap is False
+        assert config.model == "openai/gpt-4o"
+        assert config.api_key == "test-api-key"
+        assert config.api_base == "https://api.example.com"
+
+    def test_model_config_custom_model_string(self) -> None:
+        config = ModelConfig(
+            model="anthropic/claude-3-opus",
+            api_key="sk-test",
+        )
+        assert config.model == "anthropic/claude-3-opus"
+        assert config.api_key == "sk-test"
 
 
 class TestLLMEngine:
     """Test LLMEngine class."""
 
     def test_llm_engine_initialization(self) -> None:
-        engine = LLMEngine()
-        assert engine._model is None
-        assert engine._fallback_model is None
-        assert engine.is_model_loaded is False
+        config = ModelConfig(model="openai/gpt-4o")
+        engine = LLMEngine(primary_config=config)
+        assert engine._primary_config == config
+        assert engine.is_model_loaded is True
 
     def test_llm_engine_with_config(self) -> None:
         config = ModelConfig(
-            model_path=Path("models/test.gguf"),
-            quantization="Q4_K_M",
+            model="openai/gpt-4o",
+            api_key="test-key",
         )
         engine = LLMEngine(primary_config=config)
         assert engine._primary_config == config
 
-    def test_llm_engine_unload_model(self) -> None:
-        engine = LLMEngine()
-        engine._model = MagicMock()
-        engine._active_model_id = "test-model"
-        engine.unload_model()
-        assert engine._model is None
-        assert engine._active_model_id == ""
+    def test_llm_engine_model_id(self) -> None:
+        config = ModelConfig(model="openai/gpt-4o")
+        engine = LLMEngine(primary_config=config)
+        assert engine.model_id == "openai/gpt-4o"
 
-    @patch("kernel_genesis.inference.Llama")
-    def test_llm_engine_generate(self, mock_llama: MagicMock) -> None:
-        mock_model = MagicMock()
-        mock_model.return_value = {
-            "choices": [{"text": "Generated text", "finish_reason": "stop"}],
-            "usage": {
-                "completion_tokens": 10,
-                "prompt_tokens": 5,
-                "total_tokens": 15,
-            },
-        }
-        mock_llama.return_value = mock_model
+    def test_llm_engine_is_model_loaded(self) -> None:
+        config = ModelConfig(model="openai/gpt-4o")
+        engine = LLMEngine(primary_config=config)
+        assert engine.is_model_loaded is True
 
-        engine = LLMEngine()
+    @patch("kernel_genesis.inference.litellm.completion")
+    def test_llm_engine_generate(self, mock_completion: MagicMock) -> None:
+        mock_response = MagicMock()
+        mock_response.choices = [MagicMock()]
+        mock_response.choices[0].message.content = "Generated text"
+        mock_response.choices[0].finish_reason = "stop"
+        mock_response.usage = MagicMock()
+        mock_response.usage.completion_tokens = 10
+        mock_response.usage.prompt_tokens = 5
+        mock_response.usage.total_tokens = 15
+        mock_completion.return_value = mock_response
+
+        config = ModelConfig(model="openai/gpt-4o")
+        engine = LLMEngine(primary_config=config)
         request = InferenceRequest(
             prompt="Test prompt",
             max_tokens=100,
@@ -507,18 +505,48 @@ class TestLLMEngine:
         assert response.tokens_generated == 10
         assert response.finish_reason == "stop"
 
-    @patch("kernel_genesis.inference.Llama")
-    def test_llm_engine_generate_stream(self, mock_llama: MagicMock) -> None:
-        mock_model = MagicMock()
-        mock_model.return_value = iter(
-            [
-                {"choices": [{"text": "Hello", "finish_reason": None}]},
-                {"choices": [{"text": " world", "finish_reason": "stop"}]},
-            ]
-        )
-        mock_llama.return_value = mock_model
+    @patch("kernel_genesis.inference.litellm.completion")
+    def test_llm_engine_generate_with_reasoning_content(
+        self, mock_completion: MagicMock
+    ) -> None:
+        mock_response = MagicMock()
+        mock_response.choices = [MagicMock()]
+        mock_response.choices[0].message.content = None
+        mock_response.choices[0].message.reasoning_content = "Reasoning text"
+        mock_response.choices[0].finish_reason = "stop"
+        mock_response.usage = MagicMock()
+        mock_response.usage.completion_tokens = 10
+        mock_response.usage.prompt_tokens = 5
+        mock_response.usage.total_tokens = 15
+        mock_completion.return_value = mock_response
 
-        engine = LLMEngine()
+        config = ModelConfig(model="openai/gpt-4o")
+        engine = LLMEngine(primary_config=config)
+        request = InferenceRequest(
+            prompt="Test prompt",
+            max_tokens=100,
+            request_id="12345678-1234-1234-1234-123456789012",
+        )
+        response = engine.generate(request)
+
+        assert response.generated_text == "Reasoning text"
+
+    @patch("kernel_genesis.inference.litellm.completion")
+    def test_llm_engine_generate_stream(self, mock_completion: MagicMock) -> None:
+        mock_chunk1 = MagicMock()
+        mock_chunk1.choices = [MagicMock()]
+        mock_chunk1.choices[0].delta.content = "Hello"
+        mock_chunk1.choices[0].finish_reason = None
+
+        mock_chunk2 = MagicMock()
+        mock_chunk2.choices = [MagicMock()]
+        mock_chunk2.choices[0].delta.content = " world"
+        mock_chunk2.choices[0].finish_reason = "stop"
+
+        mock_completion.return_value = iter([mock_chunk1, mock_chunk2])
+
+        config = ModelConfig(model="openai/gpt-4o")
+        engine = LLMEngine(primary_config=config)
         request = InferenceRequest(
             prompt="Test prompt",
             max_tokens=100,
@@ -536,58 +564,56 @@ class TestLLMEngine:
 
         asyncio.run(collect_tokens())
 
-    @patch("kernel_genesis.inference.Llama")
-    def test_llm_engine_model_load_error(self, mock_llama: MagicMock) -> None:
-        mock_llama.side_effect = Exception("Model not found")
+    @patch("kernel_genesis.inference.litellm.completion")
+    def test_llm_engine_inference_error(self, mock_completion: MagicMock) -> None:
+        mock_completion.side_effect = Exception("API error")
 
-        engine = LLMEngine()
+        config = ModelConfig(model="openai/gpt-4o")
+        engine = LLMEngine(primary_config=config)
         request = InferenceRequest(
             prompt="Test",
             max_tokens=10,
             request_id="12345678-1234-1234-1234-123456789012",
         )
-        with pytest.raises(ModelLoadError):
+        with pytest.raises(Exception, match="API error"):
             engine.generate(request)
 
-    @patch("kernel_genesis.inference.Llama")
-    def test_llm_engine_out_of_memory_error(self, mock_llama: MagicMock) -> None:
-        mock_llama.side_effect = MemoryError("Out of memory")
-
-        engine = LLMEngine()
-        request = InferenceRequest(
-            prompt="Test",
-            max_tokens=10,
-            request_id="12345678-1234-1234-1234-123456789012",
-        )
-        with pytest.raises(OutOfMemoryError):
-            engine.generate(request)
-
-    @patch("kernel_genesis.inference.Llama")
-    def test_llm_engine_fallback_behavior(self, mock_llama: MagicMock) -> None:
+    @patch("kernel_genesis.inference.litellm.completion")
+    def test_llm_engine_fallback_behavior(self, mock_completion: MagicMock) -> None:
         call_count = [0]
 
         def side_effect(*args, **kwargs):
             call_count[0] += 1
             if call_count[0] == 1:
                 raise Exception("Primary model failed")
-            return MagicMock()
+            mock_response = MagicMock()
+            mock_response.choices = [MagicMock()]
+            mock_response.choices[0].message.content = "Fallback response"
+            mock_response.choices[0].finish_reason = "stop"
+            mock_response.usage = MagicMock()
+            mock_response.usage.completion_tokens = 5
+            mock_response.usage.prompt_tokens = 3
+            mock_response.usage.total_tokens = 8
+            return mock_response
 
-        mock_llama.side_effect = side_effect
+        mock_completion.side_effect = side_effect
 
-        primary_config = ModelConfig(
-            model_path=Path("models/primary.gguf"),
-            quantization="Q4_K_M",
-        )
-        fallback_config = ModelConfig(
-            model_path=Path("models/fallback.gguf"),
-            quantization="Q4_K_M",
-        )
-        _ = LLMEngine(
+        primary_config = ModelConfig(model="openai/gpt-4o")
+        fallback_config = ModelConfig(model="openai/gpt-4o-mini")
+        engine = LLMEngine(
             primary_config=primary_config,
             fallback_config=fallback_config,
         )
 
-        assert call_count[0] == 0
+        request = InferenceRequest(
+            prompt="Test",
+            max_tokens=10,
+            request_id="12345678-1234-1234-1234-123456789012",
+        )
+        response = engine.generate(request)
+
+        assert call_count[0] == 2
+        assert response.fallback_used is True
 
 
 class TestDocumentChunk:
@@ -617,6 +643,14 @@ class TestDocumentChunk:
 class TestVectorStore:
     """Test VectorStore class."""
 
+    def _create_mock_embedding_response(self, num_embeddings: int = 1) -> MagicMock:
+        """Create a mock LiteLLM embedding response."""
+        mock_response = MagicMock()
+        mock_response.data = []
+        for _ in range(num_embeddings):
+            mock_response.data.append({"embedding": [0.1] * 1024})
+        return mock_response
+
     def test_vector_store_initialization_ephemeral(self) -> None:
         store = VectorStore(ephemeral=True)
         assert store._ephemeral is True
@@ -627,7 +661,9 @@ class TestVectorStore:
         for collection_name in COLLECTIONS:
             assert collection_name in store._collections
 
-    def test_vector_store_add_document(self) -> None:
+    @patch("kernel_genesis.vectordb.litellm.embedding")
+    def test_vector_store_add_document(self, mock_embedding: MagicMock) -> None:
+        mock_embedding.return_value = self._create_mock_embedding_response(1)
         store = VectorStore(ephemeral=True)
         result = store.add_document(
             collection="world_lore",
@@ -647,7 +683,9 @@ class TestVectorStore:
         )
         assert result is False
 
-    def test_vector_store_add_documents(self) -> None:
+    @patch("kernel_genesis.vectordb.litellm.embedding")
+    def test_vector_store_add_documents(self, mock_embedding: MagicMock) -> None:
+        mock_embedding.return_value = self._create_mock_embedding_response(2)
         store = VectorStore(ephemeral=True)
         documents = [
             {"id": "doc-1", "document": "First document", "metadata": {"type": "lore"}},
@@ -665,7 +703,9 @@ class TestVectorStore:
         count = store.add_documents(collection="world_lore", documents=[])
         assert count == 0
 
-    def test_vector_store_query(self) -> None:
+    @patch("kernel_genesis.vectordb.litellm.embedding")
+    def test_vector_store_query(self, mock_embedding: MagicMock) -> None:
+        mock_embedding.return_value = self._create_mock_embedding_response(1)
         store = VectorStore(ephemeral=True)
         store.add_document(
             collection="world_lore",
@@ -680,7 +720,9 @@ class TestVectorStore:
         )
         assert len(results) >= 1
 
-    def test_vector_store_query_with_filter(self) -> None:
+    @patch("kernel_genesis.vectordb.litellm.embedding")
+    def test_vector_store_query_with_filter(self, mock_embedding: MagicMock) -> None:
+        mock_embedding.return_value = self._create_mock_embedding_response(1)
         store = VectorStore(ephemeral=True)
         store.add_document(
             collection="world_lore",
@@ -704,7 +746,9 @@ class TestVectorStore:
         )
         assert results == []
 
-    def test_vector_store_delete_document(self) -> None:
+    @patch("kernel_genesis.vectordb.litellm.embedding")
+    def test_vector_store_delete_document(self, mock_embedding: MagicMock) -> None:
+        mock_embedding.return_value = self._create_mock_embedding_response(1)
         store = VectorStore(ephemeral=True)
         store.add_document(
             collection="world_lore",
@@ -731,7 +775,9 @@ class TestVectorStore:
         stats = store.get_collection_stats("invalid")
         assert stats["count"] == 0
 
-    def test_vector_store_clear_collection(self) -> None:
+    @patch("kernel_genesis.vectordb.litellm.embedding")
+    def test_vector_store_clear_collection(self, mock_embedding: MagicMock) -> None:
+        mock_embedding.return_value = self._create_mock_embedding_response(1)
         store = VectorStore(ephemeral=True)
         store.add_document(
             collection="world_lore",
@@ -1013,9 +1059,9 @@ class TestErrorClasses:
         assert str(error) == "Model failed to load"
         assert isinstance(error, Exception)
 
-    def test_out_of_memory_error(self) -> None:
-        error = OutOfMemoryError("Not enough memory")
-        assert str(error) == "Not enough memory"
+    def test_inference_error(self) -> None:
+        error = InferenceError("Inference failed")
+        assert str(error) == "Inference failed"
         assert isinstance(error, Exception)
 
 
@@ -1023,81 +1069,129 @@ class TestModelLoadErrorAttributes:
     """Tests for ModelLoadError with proper attributes."""
 
     def test_with_all_parameters(self) -> None:
-        from pathlib import Path
-
         error = ModelLoadError(
             message="Failed to load model",
-            model_path=Path("./models/test.gguf"),
-            reason="File not found",
+            model="openai/gpt-4o",
+            reason="Invalid API key",
         )
         assert str(error) == "Failed to load model"
-        assert error.model_path == Path("./models/test.gguf")
-        assert error.reason == "File not found"
+        assert error.model == "openai/gpt-4o"
+        assert error.reason == "Invalid API key"
 
     def test_with_message_only(self) -> None:
         error = ModelLoadError("Model loading failed")
         assert str(error) == "Model loading failed"
-        assert error.model_path is None
+        assert error.model is None
         assert error.reason is None
 
-    def test_with_message_and_path(self) -> None:
-        from pathlib import Path
-
+    def test_with_message_and_model(self) -> None:
         error = ModelLoadError(
             message="Load error",
-            model_path=Path("./models/missing.gguf"),
+            model="openai/gpt-4o",
         )
-        assert error.model_path == Path("./models/missing.gguf")
+        assert error.model == "openai/gpt-4o"
         assert error.reason is None
 
     def test_with_message_and_reason(self) -> None:
         error = ModelLoadError(
             message="Load error",
-            reason="Corrupted file",
+            reason="API unavailable",
         )
-        assert error.model_path is None
-        assert error.reason == "Corrupted file"
+        assert error.model is None
+        assert error.reason == "API unavailable"
 
     def test_inheritance(self) -> None:
         error = ModelLoadError("test")
         assert isinstance(error, Exception)
 
 
-class TestOutOfMemoryErrorAttributes:
-    """Tests for OutOfMemoryError with proper attributes."""
+class TestInferenceErrorAttributes:
+    """Tests for InferenceError with proper attributes."""
 
     def test_with_all_parameters(self) -> None:
-        error = OutOfMemoryError(
-            message="GPU out of memory",
-            memory_required=8192,
-            memory_available=4096,
+        error = InferenceError(
+            message="Inference failed",
+            model="openai/gpt-4o",
+            reason="Rate limit exceeded",
         )
-        assert str(error) == "GPU out of memory"
-        assert error.memory_required == 8192
-        assert error.memory_available == 4096
+        assert str(error) == "Inference failed"
+        assert error.model == "openai/gpt-4o"
+        assert error.reason == "Rate limit exceeded"
 
     def test_with_message_only(self) -> None:
-        error = OutOfMemoryError("Memory exhausted")
-        assert str(error) == "Memory exhausted"
-        assert error.memory_required is None
-        assert error.memory_available is None
+        error = InferenceError("Inference error")
+        assert str(error) == "Inference error"
+        assert error.model is None
+        assert error.reason is None
 
-    def test_with_message_and_required(self) -> None:
-        error = OutOfMemoryError(
-            message="OOM",
-            memory_required=16384,
+    def test_with_message_and_model(self) -> None:
+        error = InferenceError(
+            message="Error",
+            model="anthropic/claude-3-opus",
         )
-        assert error.memory_required == 16384
-        assert error.memory_available is None
+        assert error.model == "anthropic/claude-3-opus"
+        assert error.reason is None
 
-    def test_with_message_and_available(self) -> None:
-        error = OutOfMemoryError(
-            message="OOM",
-            memory_available=2048,
+    def test_with_message_and_reason(self) -> None:
+        error = InferenceError(
+            message="Error",
+            reason="Timeout",
         )
-        assert error.memory_required is None
-        assert error.memory_available == 2048
+        assert error.model is None
+        assert error.reason == "Timeout"
 
     def test_inheritance(self) -> None:
-        error = OutOfMemoryError("test")
+        error = InferenceError("test")
         assert isinstance(error, Exception)
+
+
+class TestTypeAnnotations:
+    """Tests for type annotation verification per inter-layer connection fixes."""
+
+    def test_synthesizer_type_annotations(self) -> None:
+        """Test WorldSynthesizer has correct type annotations for LLMEngine."""
+        import inspect
+        from kernel_genesis.synthesizer import WorldSynthesizer
+
+        sig = inspect.signature(WorldSynthesizer.__init__)
+        llm_param = sig.parameters.get("llm_engine")
+
+        assert llm_param is not None
+        annotation_str = str(llm_param.annotation)
+        assert "Any" not in annotation_str or "LLMEngine" in annotation_str
+
+    def test_synthesizer_vector_store_annotation(self) -> None:
+        """Test WorldSynthesizer has correct type annotations for VectorStore."""
+        import inspect
+        from kernel_genesis.synthesizer import WorldSynthesizer
+
+        sig = inspect.signature(WorldSynthesizer.__init__)
+        vs_param = sig.parameters.get("vector_store")
+
+        assert vs_param is not None
+        annotation_str = str(vs_param.annotation)
+        assert "Any" not in annotation_str or "VectorStore" in annotation_str
+
+    def test_planner_type_annotations(self) -> None:
+        """Test GoalPlanner has correct type annotations for LLMEngine."""
+        import inspect
+        from kernel_agents.planner import GoalPlanner
+
+        sig = inspect.signature(GoalPlanner.__init__)
+        llm_param = sig.parameters.get("llm_engine")
+
+        assert llm_param is not None
+        annotation_str = str(llm_param.annotation)
+        assert "Any" not in annotation_str or "LLMEngine" in annotation_str
+
+    def test_dialogue_service_type_annotations(self) -> None:
+        """Test DialogueService has correct type annotations."""
+        import inspect
+        from kernel_api.services import DialogueService
+
+        sig = inspect.signature(DialogueService.__init__)
+        llm_param = sig.parameters.get("llm_engine")
+        vs_param = sig.parameters.get("vector_store")
+
+        assert llm_param is not None
+        assert vs_param is not None

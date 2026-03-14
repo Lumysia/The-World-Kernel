@@ -99,6 +99,27 @@ class PersonaLoader:
         profile_data = self._create_memory_seeds(profile_data)
         return NPCProfile(**profile_data)
 
+    def pass_memory_seeds(
+        self, profile: NPCProfile, memory_manager: Any, npc_id: Any
+    ) -> None:
+        """Pass memory seeds from profile history to MemoryManager.
+
+        Args:
+            profile: NPCProfile containing history to seed memories.
+            memory_manager: MemoryManager instance to receive seeds.
+            npc_id: UUID of the NPC for memory association.
+        """
+        from kernel_agents.schemas import MemoryType
+
+        for event in profile.history:
+            if isinstance(event, dict) and event.get("event"):
+                memory_manager.add_memory(
+                    npc_id=npc_id,
+                    content=event.get("event", ""),
+                    memory_type=MemoryType.EVENT,
+                    importance=event.get("impact", 0.5),
+                )
+
     def _validate_profile_version(self, data: dict[str, Any], path: Path) -> None:
         """Validate profile version follows semver format."""
         version = data.get("profile_version", "")

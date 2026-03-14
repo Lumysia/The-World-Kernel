@@ -81,7 +81,7 @@ graph TB
     end
     
     subgraph Genesis[kernel_genesis - Genesis Engine]
-        LLM[GGUF Inference]
+        LLM[LiteLLM Inference]
         VDB[ChromaDB Vector Store]
         RAG[Context Engine RAG]
     end

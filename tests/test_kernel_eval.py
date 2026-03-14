@@ -433,9 +433,9 @@ class TestNarrativeCoherenceEvaluatorInit:
         assert evaluator._vector_store is None
         assert evaluator._judge_engine is None
 
-    def test_init_with_custom_model_path(self) -> None:
-        evaluator = NarrativeCoherenceEvaluator(judge_model_path="custom/path.gguf")
-        assert evaluator._judge_model_path.name == "path.gguf"
+    def test_init_with_custom_model(self) -> None:
+        evaluator = NarrativeCoherenceEvaluator(judge_model="openai/gpt-4o-mini")
+        assert evaluator._judge_model == "openai/gpt-4o-mini"
 
     def test_init_with_vector_store(self) -> None:
         mock_store = MagicMock(spec="kernel_genesis.vectordb.VectorStore")

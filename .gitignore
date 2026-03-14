@@ -212,3 +212,6 @@ Thumbs.db
 
 # Models
 *.gguf
+
+# Database
+*.sqlite3

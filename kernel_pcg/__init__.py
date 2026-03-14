@@ -3,6 +3,8 @@
 # Translates narrative descriptions into engine-ready procedural generation parameters.
 """Semantic PCG Parser module for Narrative-to-Scene generation."""
 
+from kernel_pcg.affordance import AffordanceCalculator
+from kernel_pcg.extraction import TripleExtractor
 from kernel_pcg.schemas import (
     AffordanceFlag,
     AffordanceLayers,
@@ -24,8 +26,10 @@ from kernel_pcg.schemas import (
     ValidationStatus,
     Vector3,
 )
+from kernel_pcg.terrain import TerrainGenerator
 
 __all__ = [
+    "AffordanceCalculator",
     "AffordanceFlag",
     "AffordanceLayers",
     "BiomeType",
@@ -42,7 +46,9 @@ __all__ = [
     "StructureType",
     "Subject",
     "TerrainData",
+    "TerrainGenerator",
     "Triple",
+    "TripleExtractor",
     "ValidationStatus",
     "Vector3",
 ]

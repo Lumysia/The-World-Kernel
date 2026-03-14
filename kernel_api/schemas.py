@@ -231,3 +231,142 @@ class HealthStatus(BaseModel):
     status: str
     latency_ms: float
     components: dict[str, Any]
+
+
+class AsyncDialogueRequest(BaseModel):
+    """Request for async NPC dialogue generation."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    npc_id: str
+    player_input: str
+    context: WorldContext | None = None
+
+
+class AsyncDialogueResponse(BaseModel):
+    """Response from async dialogue task submission."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    task_id: str
+    status: str
+    message: str
+    created_at: datetime
+
+
+class TaskStatusResponse(BaseModel):
+    """Response for task status query."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    task_id: str
+    task_type: str
+    status: str
+    result: Any | None = None
+    error: dict[str, Any] | None = None
+    progress: dict[str, Any] | None = None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None = None
+
+
+class TaskStatus(str, Enum):
+    """Status of an async task."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class TaskType(str, Enum):
+    """Type of async task."""
+
+    DIALOGUE = "dialogue"
+    ACTION = "action"
+    GENERATION = "generation"
+
+
+class ProgressInfo(BaseModel):
+    """Progress information for a running task."""
+
+    tokens_generated: int = 0
+    estimated_total: int | None = None
+    percentage: float = 0.0
+
+
+class ErrorInfo(BaseModel):
+    """Error information for a failed task."""
+
+    code: str
+    message: str
+    details: dict[str, Any] | None = None
+
+
+class TaskRecord(BaseModel):
+    """Record of an async task."""
+
+    task_id: str
+    task_type: TaskType
+    status: TaskStatus
+    request: dict[str, Any]
+    result: Any | None = None
+    error: ErrorInfo | None = None
+    progress: ProgressInfo | None = None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None = None
+
+
+class TaskCreateRequest(BaseModel):
+    """Request to create a new task."""
+
+    task_type: TaskType
+    request: dict[str, Any] = Field(default_factory=dict)
+
+
+class TaskTokenMessage(BaseModel):
+    """Message for streaming task tokens."""
+
+    type: str = "task_token"
+    task_id: str
+    token: str
+    progress: ProgressInfo | None = None
+
+
+class TaskCompleteMessage(BaseModel):
+    """Message for task completion notification."""
+
+    type: str = "task_complete"
+    task_id: str
+    result: Any
+
+
+class TaskErrorMessage(BaseModel):
+    """Message for task error notification."""
+
+    type: str = "task_error"
+    task_id: str
+    error: ErrorInfo
+
+
+class SubscribeMessage(BaseModel):
+    """WebSocket subscribe message."""
+
+    type: str = "subscribe"
+    task_id: str
+
+
+class SubscribedMessage(BaseModel):
+    """WebSocket subscribed confirmation."""
+
+    type: str = "subscribed"
+    task_id: str
+
+
+class UnsubscribeMessage(BaseModel):
+    """WebSocket unsubscribe message."""
+
+    type: str = "unsubscribe"
+    task_id: str
