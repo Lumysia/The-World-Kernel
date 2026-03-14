@@ -1240,3 +1240,81 @@ class TestReproducibility:
         t1 = generator.generate(seed=111, width=32, height=32)
         t2 = generator.generate(seed=222, width=32, height=32)
         assert t1.heightmap != t2.heightmap
+
+
+class TestTripleExtractorDI:
+    """Tests for TripleExtractor dependency injection."""
+
+    def test_with_mocked_llm_engine(self) -> None:
+        """Test TripleExtractor with injected LLMEngine."""
+        from unittest.mock import MagicMock
+        from kernel_genesis.schemas import InferenceResponse
+
+        mock_engine = MagicMock()
+        mock_engine.generate.return_value = InferenceResponse(
+            generated_text='{"triples": [{"subject": {"entity_name": "Castle", "entity_type": "structure"}, "object": {"entity_name": "Mountain", "entity_type": "location"}, "relation": {"action": "near", "relation_type": "Spatial"}}]}',
+            tokens_generated=20,
+            prompt_tokens=10,
+            total_tokens=30,
+            latency_ms=100,
+            tokens_per_second=200.0,
+            finish_reason="stop",
+            model_id="test-model",
+            quantization="Q4_K_M",
+            fallback_used=False,
+            request_id="test-id",
+        )
+
+        extractor = TripleExtractor(llm_engine=mock_engine)
+        result = extractor.extract("A castle stands near the mountain.", uuid4())
+
+        assert len(result) == 1
+        assert result[0].subject.entity_name == "Castle"
+        mock_engine.generate.assert_called_once()
+
+    def test_without_llm_engine_fallback(self) -> None:
+        """Test TripleExtractor without LLMEngine returns empty list."""
+        extractor = TripleExtractor(llm_engine=None)
+        result = extractor.extract("Some narrative text.", uuid4())
+
+        assert result == []
+
+    def test_call_llm_with_mocked_engine(self) -> None:
+        """Test _call_llm method with mocked LLMEngine."""
+        from unittest.mock import MagicMock
+        from kernel_genesis.schemas import InferenceResponse
+
+        mock_engine = MagicMock()
+        mock_engine.generate.return_value = InferenceResponse(
+            generated_text='{"triples": []}',
+            tokens_generated=5,
+            prompt_tokens=10,
+            total_tokens=15,
+            latency_ms=50,
+            tokens_per_second=100.0,
+            finish_reason="stop",
+            model_id="test-model",
+            quantization="Q4_K_M",
+            fallback_used=False,
+            request_id="test-id",
+        )
+
+        extractor = TripleExtractor(llm_engine=mock_engine)
+        response = extractor._call_llm("Test prompt")
+
+        assert '{"triples": []}' in response
+        mock_engine.generate.assert_called_once()
+
+    def test_call_llm_without_engine_returns_empty(self) -> None:
+        """Test _call_llm returns empty JSON when no engine."""
+        extractor = TripleExtractor(llm_engine=None)
+        response = extractor._call_llm("Test prompt")
+
+        assert response == '{"triples": []}'
+
+    def test_backward_compatibility_default_constructor(self) -> None:
+        """Test TripleExtractor works with default constructor."""
+        extractor = TripleExtractor()
+        result = extractor.extract("Test narrative.", uuid4())
+
+        assert result == []

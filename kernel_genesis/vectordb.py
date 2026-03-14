@@ -11,6 +11,8 @@ from chromadb.config import Settings
 from chromadb.utils import embedding_functions
 from pydantic import BaseModel, ConfigDict, Field
 
+from kernel_api.config import load_chromadb_config, load_embedding_config
+
 
 class DocumentChunk(BaseModel):
     """Document chunk for vector storage."""
@@ -32,12 +34,14 @@ COLLECTIONS = [
     "semantic_objects",
 ]
 
-EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-0.6B"
-EMBEDDING_DIMENSIONS = 1024
-EMBEDDING_BATCH_SIZE = 32
+_embedding_config = load_embedding_config()
+EMBEDDING_MODEL = _embedding_config.model_name
+EMBEDDING_DIMENSIONS = _embedding_config.dimensions
+EMBEDDING_BATCH_SIZE = _embedding_config.batch_size
 
-HNSW_M = 16
-HNSW_EF_CONSTRUCTION = 200
+_chromadb_config = load_chromadb_config()
+HNSW_M = _chromadb_config.hnsw_m
+HNSW_EF_CONSTRUCTION = _chromadb_config.hnsw_ef_construction
 
 
 class VectorStore:
@@ -45,38 +49,43 @@ class VectorStore:
 
     def __init__(
         self,
-        persist_directory: str = "chromadb",
+        persist_directory: str | None = None,
         ephemeral: bool = False,
     ) -> None:
-        self._persist_directory = persist_directory
+        embedding_config = load_embedding_config()
+        chromadb_config = load_chromadb_config()
+
+        self._persist_directory = persist_directory or str(chromadb_config.persist_dir)
         self._ephemeral = ephemeral
 
         if ephemeral:
             self._client = chromadb.Client()
         else:
-            Path(persist_directory).mkdir(parents=True, exist_ok=True)
+            Path(self._persist_directory).mkdir(parents=True, exist_ok=True)
             self._client = chromadb.PersistentClient(
-                path=persist_directory,
+                path=self._persist_directory,
                 settings=Settings(anonymized_telemetry=False),
             )
 
         self._embedding_function = (
             embedding_functions.SentenceTransformerEmbeddingFunction(
-                model_name=EMBEDDING_MODEL,
-                device="cpu",
+                model_name=embedding_config.model_name,
+                device=embedding_config.device,
                 normalize_embeddings=True,
             )
         )
 
         self._collections: dict[str, chromadb.Collection] = {}
+        self._hnsw_m = chromadb_config.hnsw_m
+        self._hnsw_ef_construction = chromadb_config.hnsw_ef_construction
         self._initialize_collections()
 
     def _initialize_collections(self) -> None:
         """Initialize all required collections with HNSW index."""
         metadata = {
             "hnsw:space": "cosine",
-            "hnsw:M": HNSW_M,
-            "hnsw:construction_ef": HNSW_EF_CONSTRUCTION,
+            "hnsw:M": self._hnsw_m,
+            "hnsw:construction_ef": self._hnsw_ef_construction,
         }
 
         for collection_name in COLLECTIONS:

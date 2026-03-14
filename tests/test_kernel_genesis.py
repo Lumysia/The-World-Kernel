@@ -1017,3 +1017,87 @@ class TestErrorClasses:
         error = OutOfMemoryError("Not enough memory")
         assert str(error) == "Not enough memory"
         assert isinstance(error, Exception)
+
+
+class TestModelLoadErrorAttributes:
+    """Tests for ModelLoadError with proper attributes."""
+
+    def test_with_all_parameters(self) -> None:
+        from pathlib import Path
+
+        error = ModelLoadError(
+            message="Failed to load model",
+            model_path=Path("./models/test.gguf"),
+            reason="File not found",
+        )
+        assert str(error) == "Failed to load model"
+        assert error.model_path == Path("./models/test.gguf")
+        assert error.reason == "File not found"
+
+    def test_with_message_only(self) -> None:
+        error = ModelLoadError("Model loading failed")
+        assert str(error) == "Model loading failed"
+        assert error.model_path is None
+        assert error.reason is None
+
+    def test_with_message_and_path(self) -> None:
+        from pathlib import Path
+
+        error = ModelLoadError(
+            message="Load error",
+            model_path=Path("./models/missing.gguf"),
+        )
+        assert error.model_path == Path("./models/missing.gguf")
+        assert error.reason is None
+
+    def test_with_message_and_reason(self) -> None:
+        error = ModelLoadError(
+            message="Load error",
+            reason="Corrupted file",
+        )
+        assert error.model_path is None
+        assert error.reason == "Corrupted file"
+
+    def test_inheritance(self) -> None:
+        error = ModelLoadError("test")
+        assert isinstance(error, Exception)
+
+
+class TestOutOfMemoryErrorAttributes:
+    """Tests for OutOfMemoryError with proper attributes."""
+
+    def test_with_all_parameters(self) -> None:
+        error = OutOfMemoryError(
+            message="GPU out of memory",
+            memory_required=8192,
+            memory_available=4096,
+        )
+        assert str(error) == "GPU out of memory"
+        assert error.memory_required == 8192
+        assert error.memory_available == 4096
+
+    def test_with_message_only(self) -> None:
+        error = OutOfMemoryError("Memory exhausted")
+        assert str(error) == "Memory exhausted"
+        assert error.memory_required is None
+        assert error.memory_available is None
+
+    def test_with_message_and_required(self) -> None:
+        error = OutOfMemoryError(
+            message="OOM",
+            memory_required=16384,
+        )
+        assert error.memory_required == 16384
+        assert error.memory_available is None
+
+    def test_with_message_and_available(self) -> None:
+        error = OutOfMemoryError(
+            message="OOM",
+            memory_available=2048,
+        )
+        assert error.memory_required is None
+        assert error.memory_available == 2048
+
+    def test_inheritance(self) -> None:
+        error = OutOfMemoryError("test")
+        assert isinstance(error, Exception)

@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from kernel_pcg.schemas import (
@@ -21,6 +21,9 @@ from kernel_pcg.schemas import (
     Triple,
     ValidationStatus,
 )
+
+if TYPE_CHECKING:
+    from kernel_genesis.inference import LLMEngine
 
 
 class ExtractionError(Exception):
@@ -94,7 +97,8 @@ RESPONSE:"""
 class TripleExtractor:
     """O-R-O triple extraction pipeline with LLM-based extraction and validation."""
 
-    def __init__(self) -> None:
+    def __init__(self, llm_engine: LLMEngine | None = None) -> None:
+        self._llm_engine = llm_engine
         self._validation_errors: list[dict[str, Any]] = []
 
     def extract(self, narrative: str, source_id: UUID) -> list[Triple]:
@@ -429,7 +433,7 @@ class TripleExtractor:
         return ValidationStatus.PENDING
 
     def _call_llm(self, prompt: str) -> str:
-        """Call LLM for extraction (placeholder for integration).
+        """Call LLM for extraction.
 
         Args:
             prompt: Complete extraction prompt
@@ -437,7 +441,25 @@ class TripleExtractor:
         Returns:
             Raw LLM response string
         """
-        return '{"triples": []}'
+        if self._llm_engine is None:
+            return '{"triples": []}'
+
+        from kernel_genesis.schemas import InferenceRequest
+
+        request = InferenceRequest(
+            prompt=prompt,
+            max_tokens=2048,
+            temperature=0.3,
+            top_p=0.9,
+            top_k=40,
+            request_id=str(uuid4()),
+        )
+
+        try:
+            response = self._llm_engine.generate(request)
+            return response.generated_text
+        except Exception:
+            return '{"triples": []}'
 
     @property
     def validation_errors(self) -> list[dict[str, Any]]:

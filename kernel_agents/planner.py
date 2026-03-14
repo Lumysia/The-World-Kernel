@@ -13,6 +13,7 @@ from enum import Enum
 from typing import Any
 from uuid import UUID, uuid4
 
+from kernel_api.config import load_goap_config
 from kernel_agents.schemas import (
     ActionPlan,
     ActionPrimitive,
@@ -136,19 +137,22 @@ class PlanNode:
         return self.f_cost < other.f_cost
 
 
-class GOAPConfig:
-    """GOAP planning configuration per TDD-3-Agents.md Section 5.5."""
+_goap_config = load_goap_config()
 
-    MAX_PLAN_DEPTH: int = 10
-    MAX_SEARCH_NODES: int = 1000
-    HEURISTIC_WEIGHT: float = 1.2
-    ACTION_COST_MULTIPLIER: float = 1.0
-    REPLAN_THRESHOLD: float = 0.3
-    PARALLEL_GOAL_LIMIT: int = 3
-    TEMPORAL_RESOLUTION: float = 1.0
-    WORLD_STATE_CACHE_TTL: float = 5.0
-    FAILED_ACTION_PENALTY: float = 2.0
-    SUCCESS_BONUS: float = 0.8
+
+class GOAPConfig:
+    """GOAP planning configuration per TDD-3-Agents.md Section 5.5 (backward compatibility)."""
+
+    MAX_PLAN_DEPTH: int = _goap_config.max_plan_depth
+    MAX_SEARCH_NODES: int = _goap_config.max_search_nodes
+    HEURISTIC_WEIGHT: float = _goap_config.heuristic_weight
+    ACTION_COST_MULTIPLIER: float = _goap_config.action_cost_multiplier
+    REPLAN_THRESHOLD: float = _goap_config.replan_threshold
+    PARALLEL_GOAL_LIMIT: int = _goap_config.parallel_goal_limit
+    TEMPORAL_RESOLUTION: float = _goap_config.temporal_resolution
+    WORLD_STATE_CACHE_TTL: float = _goap_config.world_state_cache_ttl
+    FAILED_ACTION_PENALTY: float = _goap_config.failed_action_penalty
+    SUCCESS_BONUS: float = _goap_config.success_bonus
 
 
 ACTION_DEFINITIONS: dict[ActionPrimitive, ActionDefinition] = {
@@ -211,6 +215,7 @@ class GoalPlanner:
         self._active_plans: dict[UUID, ActionPlan] = {}
         self._failed_actions: dict[str, int] = {}
         self._successful_actions: dict[str, int] = {}
+        self._config = load_goap_config()
 
     def generate_goals(
         self,
@@ -231,7 +236,7 @@ class GoalPlanner:
         if not goals:
             goals.extend(self._generate_default_goals(npc_id, context))
 
-        return goals[: GOAPConfig.PARALLEL_GOAL_LIMIT]
+        return goals[: self._config.parallel_goal_limit]
 
     def create_plan(self, goal: Goal, world_state: dict[str, Any]) -> ActionPlan:
         """Create action plan using GOAP A* pathfinding."""
@@ -266,11 +271,11 @@ class GoalPlanner:
         action_key = f"{action.action_type.value}:{action.target}"
 
         if self._failed_actions.get(action_key, 0) > 0:
-            cost_multiplier = GOAPConfig.FAILED_ACTION_PENALTY
+            cost_multiplier = self._config.failed_action_penalty
         elif self._successful_actions.get(action_key, 0) > 0:
-            cost_multiplier = GOAPConfig.SUCCESS_BONUS
+            cost_multiplier = self._config.success_bonus
         else:
-            cost_multiplier = GOAPConfig.ACTION_COST_MULTIPLIER
+            cost_multiplier = self._config.action_cost_multiplier
 
         execution_result = self._execute_action(action, cost_multiplier)
 
@@ -475,7 +480,7 @@ class GoalPlanner:
         closed_states: set[str] = set()
         nodes_explored = 0
 
-        while open_set and nodes_explored < GOAPConfig.MAX_SEARCH_NODES:
+        while open_set and nodes_explored < self._config.max_search_nodes:
             current = heapq.heappop(open_set)
 
             state_key = self._state_key(current.state)
@@ -486,7 +491,7 @@ class GoalPlanner:
             if self._goal_satisfied(current.state, goal_conditions):
                 return current
 
-            if len(current.actions) >= GOAPConfig.MAX_PLAN_DEPTH:
+            if len(current.actions) >= self._config.max_plan_depth:
                 continue
 
             for action_def in ACTION_DEFINITIONS.values():
@@ -502,7 +507,7 @@ class GoalPlanner:
                         state=new_state,
                         actions=new_actions,
                         g_cost=new_g_cost,
-                        h_cost=new_h_cost * GOAPConfig.HEURISTIC_WEIGHT,
+                        h_cost=new_h_cost * self._config.heuristic_weight,
                     )
 
                     new_state_key = self._state_key(new_state)

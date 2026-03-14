@@ -9,36 +9,40 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
+from kernel_api.config import load_memory_config
 from kernel_agents.schemas import MemoryEntry, MemoryLevel, MemoryType
 from kernel_genesis.vectordb import VectorStore
 
+_memory_config = load_memory_config()
+
 
 class DecayConfig:
-    """Decay parameters for memory strength calculation."""
+    """Decay parameters for memory strength calculation (backward compatibility)."""
 
-    LAMBDA_WORKING: float = 0.5
-    LAMBDA_SHORT: float = 0.1
-    LAMBDA_LONG: float = 0.01
-    BETA: float = 0.1
-    ALPHA: float = 0.5
-    GAMMA: float = 0.5
-    T_PROMOTE_L1_L2: float = 0.3
-    T_PROMOTE_L2_L3: float = 0.5
-    T_DEMOTE: float = 0.1
-    A_MIN_L1_L2: int = 3
-    A_MIN_L2_L3: int = 5
-    A_MIN_L3_L4: int = 3
+    LAMBDA_WORKING: float = _memory_config.lambda_working
+    LAMBDA_SHORT: float = _memory_config.lambda_short
+    LAMBDA_LONG: float = _memory_config.lambda_long
+    BETA: float = _memory_config.beta
+    ALPHA: float = _memory_config.alpha
+    GAMMA: float = _memory_config.gamma
+    T_PROMOTE_L1_L2: float = _memory_config.t_promote_l1_l2
+    T_PROMOTE_L2_L3: float = _memory_config.t_promote_l2_l3
+    T_DEMOTE: float = _memory_config.t_demote
+    A_MIN_L1_L2: int = _memory_config.a_min_l1_l2
+    A_MIN_L2_L3: int = _memory_config.a_min_l2_l3
+    A_MIN_L3_L4: int = _memory_config.a_min_l3_l4
 
 
 class MemoryManager:
     """Manages NPC memory with 4-level hierarchy and temporal decay."""
 
-    L1_CAPACITY: int = 9
-    L2_CAPACITY: int = 100
-    L3_CAPACITY: int = 10000
+    L1_CAPACITY: int = _memory_config.l1_capacity
+    L2_CAPACITY: int = _memory_config.l2_capacity
+    L3_CAPACITY: int = _memory_config.l3_capacity
 
     def __init__(self, vector_store: VectorStore | None = None) -> None:
         self._vector_store = vector_store
+        self._config = load_memory_config()
         self._l1_working: dict[UUID, dict[UUID, MemoryEntry]] = {}
         self._l2_short_term: dict[UUID, dict[UUID, MemoryEntry]] = {}
         self._l3_long_term: dict[UUID, dict[UUID, MemoryEntry]] = {}
@@ -99,7 +103,7 @@ class MemoryManager:
             self._l4_semantic[npc_id][memory_id] = memory
             self._persist_to_vectordb(memory)
         else:
-            if len(self._l1_working[npc_id]) >= self.L1_CAPACITY:
+            if len(self._l1_working[npc_id]) >= self._config.l1_capacity:
                 self._evict_oldest_l1(npc_id)
             self._l1_working[npc_id][memory_id] = memory
 
@@ -189,7 +193,7 @@ class MemoryManager:
             to_forget: list[UUID] = []
             for memory_id, memory in list(level_dict.items()):
                 new_strength = self._calculate_decay(memory, now)
-                if new_strength < DecayConfig.T_DEMOTE:
+                if new_strength < self._config.t_demote:
                     to_forget.append(memory_id)
                 else:
                     updated = MemoryEntry(
@@ -304,9 +308,9 @@ class MemoryManager:
         decay_component = memory.importance * math.exp(
             -memory.decay_rate * hours_elapsed
         )
-        access_boost = 1 + DecayConfig.BETA * memory.access_count
-        recency_boost = 1 + DecayConfig.ALPHA * math.exp(
-            -DecayConfig.GAMMA * hours_since_access
+        access_boost = 1 + self._config.beta * memory.access_count
+        recency_boost = 1 + self._config.alpha * math.exp(
+            -self._config.gamma * hours_since_access
         )
 
         strength = decay_component * access_boost * recency_boost
@@ -315,12 +319,12 @@ class MemoryManager:
     def _get_decay_rate(self, level: MemoryLevel) -> float:
         """Get decay rate for a memory level."""
         rates = {
-            MemoryLevel.WORKING: DecayConfig.LAMBDA_WORKING,
-            MemoryLevel.SHORT_TERM: DecayConfig.LAMBDA_SHORT,
-            MemoryLevel.LONG_TERM: DecayConfig.LAMBDA_LONG,
+            MemoryLevel.WORKING: self._config.lambda_working,
+            MemoryLevel.SHORT_TERM: self._config.lambda_short,
+            MemoryLevel.LONG_TERM: self._config.lambda_long,
             MemoryLevel.SEMANTIC: 0.0,
         }
-        return rates.get(level, DecayConfig.LAMBDA_WORKING)
+        return rates.get(level, self._config.lambda_working)
 
     def _evict_oldest_l1(self, npc_id: UUID) -> None:
         """Evict oldest memory from L1, promoting to L2 if worthy."""
@@ -334,7 +338,7 @@ class MemoryManager:
         oldest = min(memories, key=lambda m: m.timestamp)
         del self._l1_working[npc_id][oldest.memory_id]
 
-        if oldest.importance > DecayConfig.T_PROMOTE_L1_L2:
+        if oldest.importance > self._config.t_promote_l1_l2:
             updated = MemoryEntry(
                 memory_id=oldest.memory_id,
                 npc_id=oldest.npc_id,
@@ -345,7 +349,7 @@ class MemoryManager:
                 emotion=oldest.emotion,
                 memory_type=oldest.memory_type,
                 memory_level=MemoryLevel.SHORT_TERM,
-                decay_rate=DecayConfig.LAMBDA_SHORT,
+                decay_rate=self._config.lambda_short,
                 current_strength=oldest.current_strength,
                 access_count=oldest.access_count,
                 entities=oldest.entities,
@@ -366,9 +370,9 @@ class MemoryManager:
         to_promote: list[UUID] = []
 
         for memory_id, memory in self._l1_working[npc_id].items():
-            if memory.importance > DecayConfig.T_PROMOTE_L1_L2:
+            if memory.importance > self._config.t_promote_l1_l2:
                 to_promote.append(memory_id)
-            elif memory.access_count > DecayConfig.A_MIN_L1_L2:
+            elif memory.access_count > self._config.a_min_l1_l2:
                 to_promote.append(memory_id)
 
         for mid in to_promote:
@@ -383,7 +387,7 @@ class MemoryManager:
                 emotion=memory.emotion,
                 memory_type=memory.memory_type,
                 memory_level=MemoryLevel.SHORT_TERM,
-                decay_rate=DecayConfig.LAMBDA_SHORT,
+                decay_rate=self._config.lambda_short,
                 current_strength=memory.current_strength,
                 access_count=memory.access_count,
                 entities=memory.entities,
@@ -409,8 +413,8 @@ class MemoryManager:
 
         for memory_id, memory in self._l2_short_term[npc_id].items():
             if (
-                memory.importance > DecayConfig.T_PROMOTE_L2_L3
-                and memory.access_count > DecayConfig.A_MIN_L2_L3
+                memory.importance > self._config.t_promote_l2_l3
+                and memory.access_count > self._config.a_min_l2_l3
             ):
                 to_promote.append(memory_id)
 
@@ -426,7 +430,7 @@ class MemoryManager:
                 emotion=memory.emotion,
                 memory_type=memory.memory_type,
                 memory_level=MemoryLevel.LONG_TERM,
-                decay_rate=DecayConfig.LAMBDA_LONG,
+                decay_rate=self._config.lambda_long,
                 current_strength=memory.current_strength,
                 access_count=memory.access_count,
                 entities=memory.entities,
@@ -453,7 +457,7 @@ class MemoryManager:
         for memory_id, memory in self._l3_long_term[npc_id].items():
             if (
                 memory.importance > 0.8
-                and memory.consolidation_count >= DecayConfig.A_MIN_L3_L4
+                and memory.consolidation_count >= self._config.a_min_l3_l4
             ):
                 to_promote.append(memory_id)
 
@@ -492,7 +496,7 @@ class MemoryManager:
         if npc_id in self._l2_short_term:
             to_demote: list[UUID] = []
             for memory_id, memory in self._l2_short_term[npc_id].items():
-                if memory.current_strength < DecayConfig.T_DEMOTE:
+                if memory.current_strength < self._config.t_demote:
                     to_demote.append(memory_id)
             for mid in to_demote:
                 del self._l2_short_term[npc_id][mid]
@@ -503,7 +507,7 @@ class MemoryManager:
         if npc_id in self._l3_long_term:
             to_demote_l3: list[UUID] = []
             for memory_id, memory in self._l3_long_term[npc_id].items():
-                if memory.current_strength < DecayConfig.T_DEMOTE:
+                if memory.current_strength < self._config.t_demote:
                     to_demote_l3.append(memory_id)
             for mid in to_demote_l3:
                 memory = self._l3_long_term[npc_id].pop(mid)
@@ -517,7 +521,7 @@ class MemoryManager:
                     emotion=memory.emotion,
                     memory_type=memory.memory_type,
                     memory_level=MemoryLevel.SHORT_TERM,
-                    decay_rate=DecayConfig.LAMBDA_SHORT,
+                    decay_rate=self._config.lambda_short,
                     current_strength=memory.current_strength,
                     access_count=memory.access_count,
                     entities=memory.entities,

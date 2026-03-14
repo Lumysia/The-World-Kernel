@@ -1352,3 +1352,498 @@ class TestFallbackGeneration:
         )
         result = await validator.validate(intent, entity, inventory=inventory)
         assert result.corrected_action is not None
+
+
+class TestServerConfig:
+    """Tests for ServerConfig dataclass."""
+
+    def test_default_values(self) -> None:
+        from kernel_api.config import ServerConfig
+
+        config = ServerConfig()
+        assert config.host == "127.0.0.1"
+        assert config.port == 8000
+        assert config.reload is False
+        assert config.log_level == "info"
+
+    def test_custom_values(self) -> None:
+        from kernel_api.config import ServerConfig
+
+        config = ServerConfig(host="0.0.0.0", port=8080, reload=True, log_level="debug")
+        assert config.host == "0.0.0.0"
+        assert config.port == 8080
+        assert config.reload is True
+        assert config.log_level == "debug"
+
+
+class TestLLMConfig:
+    """Tests for LLMConfig dataclass."""
+
+    def test_default_values(self) -> None:
+        from kernel_api.config import LLMConfig
+        from pathlib import Path
+
+        config = LLMConfig()
+        assert config.n_ctx == 4096
+        assert config.n_gpu_layers == 0
+        assert config.n_threads == 4
+        assert config.model_path == Path("./models/default.gguf")
+        assert config.fallback_model_path is None
+
+    def test_custom_values(self) -> None:
+        from kernel_api.config import LLMConfig
+        from pathlib import Path
+
+        config = LLMConfig(
+            n_ctx=8192,
+            n_gpu_layers=32,
+            n_threads=8,
+            model_path=Path("./models/custom.gguf"),
+            fallback_model_path=Path("./models/fallback.gguf"),
+        )
+        assert config.n_ctx == 8192
+        assert config.n_gpu_layers == 32
+        assert config.n_threads == 8
+        assert config.model_path == Path("./models/custom.gguf")
+        assert config.fallback_model_path == Path("./models/fallback.gguf")
+
+
+class TestChromaConfig:
+    """Tests for ChromaConfig dataclass."""
+
+    def test_default_values(self) -> None:
+        from kernel_api.config import ChromaConfig
+        from pathlib import Path
+
+        config = ChromaConfig()
+        assert config.persist_dir == Path("./data/chroma")
+
+    def test_custom_values(self) -> None:
+        from kernel_api.config import ChromaConfig
+        from pathlib import Path
+
+        config = ChromaConfig(persist_dir=Path("./custom/chroma"))
+        assert config.persist_dir == Path("./custom/chroma")
+
+
+class TestConfig:
+    """Tests for Config aggregate dataclass."""
+
+    def test_default_values(self) -> None:
+        from kernel_api.config import Config, ServerConfig, LLMConfig, ChromaConfig
+
+        config = Config()
+        assert isinstance(config.server, ServerConfig)
+        assert isinstance(config.llm, LLMConfig)
+        assert isinstance(config.chroma, ChromaConfig)
+
+    def test_custom_values(self) -> None:
+        from kernel_api.config import Config, ServerConfig, LLMConfig, ChromaConfig
+
+        config = Config(
+            server=ServerConfig(port=9000),
+            llm=LLMConfig(n_ctx=2048),
+            chroma=ChromaConfig(),
+        )
+        assert config.server.port == 9000
+        assert config.llm.n_ctx == 2048
+
+
+class TestLoadServerConfig:
+    """Tests for load_server_config function."""
+
+    def test_default_values(self) -> None:
+        from kernel_api.config import load_server_config
+
+        with patch.dict("os.environ", {}, clear=True):
+            config = load_server_config()
+            assert config.host == "127.0.0.1"
+            assert config.port == 8000
+            assert config.reload is False
+            assert config.log_level == "info"
+
+    def test_env_overrides(self) -> None:
+        from kernel_api.config import load_server_config
+
+        env = {
+            "WORLD_KERNEL_HOST": "0.0.0.0",
+            "WORLD_KERNEL_PORT": "8080",
+            "WORLD_KERNEL_RELOAD": "true",
+            "LOG_LEVEL": "DEBUG",
+        }
+        with patch.dict("os.environ", env, clear=True):
+            config = load_server_config()
+            assert config.host == "0.0.0.0"
+            assert config.port == 8080
+            assert config.reload is True
+            assert config.log_level == "debug"
+
+    def test_reload_bool_variants(self) -> None:
+        from kernel_api.config import load_server_config
+
+        for val in ("true", "1", "yes", "TRUE", "True"):
+            with patch.dict("os.environ", {"WORLD_KERNEL_RELOAD": val}, clear=True):
+                config = load_server_config()
+                assert config.reload is True, f"Failed for {val}"
+
+        for val in ("false", "0", "no", "FALSE"):
+            with patch.dict("os.environ", {"WORLD_KERNEL_RELOAD": val}, clear=True):
+                config = load_server_config()
+                assert config.reload is False, f"Failed for {val}"
+
+
+class TestLoadLLMConfig:
+    """Tests for load_llm_config function."""
+
+    def test_default_values(self) -> None:
+        from kernel_api.config import load_llm_config
+        from pathlib import Path
+
+        with patch.dict("os.environ", {}, clear=True):
+            config = load_llm_config()
+            assert config.n_ctx == 4096
+            assert config.n_gpu_layers == 0
+            assert config.n_threads == 4
+            assert config.model_path == Path("./models/default.gguf")
+            assert config.fallback_model_path is None
+
+    def test_env_overrides(self) -> None:
+        from kernel_api.config import load_llm_config
+        from pathlib import Path
+
+        env = {
+            "LLAMA_N_CTX": "8192",
+            "LLAMA_N_GPU_LAYERS": "32",
+            "LLAMA_N_THREADS": "8",
+            "MODEL_PATH": "./models/custom.gguf",
+            "FALLBACK_MODEL_PATH": "./models/fallback.gguf",
+        }
+        with patch.dict("os.environ", env, clear=True):
+            config = load_llm_config()
+            assert config.n_ctx == 8192
+            assert config.n_gpu_layers == 32
+            assert config.n_threads == 8
+            assert config.model_path == Path("./models/custom.gguf")
+            assert config.fallback_model_path == Path("./models/fallback.gguf")
+
+
+class TestLoadChromaConfig:
+    """Tests for load_chroma_config function."""
+
+    def test_default_values(self) -> None:
+        from kernel_api.config import load_chroma_config
+        from pathlib import Path
+
+        with patch.dict("os.environ", {}, clear=True):
+            config = load_chroma_config()
+            assert config.persist_dir == Path("./data/chroma")
+
+    def test_env_overrides(self) -> None:
+        from kernel_api.config import load_chroma_config
+        from pathlib import Path
+
+        with patch.dict(
+            "os.environ", {"CHROMA_PERSIST_DIR": "./custom/chroma"}, clear=True
+        ):
+            config = load_chroma_config()
+            assert config.persist_dir == Path("./custom/chroma")
+
+
+class TestLoadConfig:
+    """Tests for load_config aggregate function."""
+
+    def test_aggregates_all_configs(self) -> None:
+        from kernel_api.config import load_config, ServerConfig, LLMConfig, ChromaConfig
+
+        with patch.dict("os.environ", {}, clear=True):
+            config = load_config()
+            assert isinstance(config.server, ServerConfig)
+            assert isinstance(config.llm, LLMConfig)
+            assert isinstance(config.chroma, ChromaConfig)
+
+    def test_env_propagates_to_sub_configs(self) -> None:
+        from kernel_api.config import load_config
+
+        env = {
+            "WORLD_KERNEL_PORT": "9000",
+            "LLAMA_N_CTX": "2048",
+            "CHROMA_PERSIST_DIR": "./test/chroma",
+        }
+        with patch.dict("os.environ", env, clear=True):
+            config = load_config()
+            assert config.server.port == 9000
+            assert config.llm.n_ctx == 2048
+            assert "test" in str(config.chroma.persist_dir) and "chroma" in str(
+                config.chroma.persist_dir
+            )
+
+
+class TestDialogueServiceDI:
+    """Tests for DialogueService dependency injection."""
+
+    @pytest.mark.asyncio
+    async def test_with_mocked_llm_engine(self) -> None:
+        from kernel_api.services import DialogueService
+        from kernel_api.schemas import DialogueRequest, WorldContext, WeatherCondition
+        from kernel_genesis.schemas import InferenceResponse
+
+        mock_engine = MagicMock()
+        mock_engine.generate.return_value = InferenceResponse(
+            generated_text="Hello, traveler!",
+            tokens_generated=3,
+            prompt_tokens=10,
+            total_tokens=13,
+            latency_ms=50,
+            tokens_per_second=60.0,
+            finish_reason="stop",
+            model_id="test-model",
+            quantization="Q4_K_M",
+            fallback_used=False,
+            request_id="test-id",
+        )
+
+        service = DialogueService(llm_engine=mock_engine)
+        request = DialogueRequest(
+            npc_id="npc_001",
+            player_input="Hello!",
+            context=WorldContext(
+                time_of_day=12.0,
+                weather=WeatherCondition.CLEAR,
+                active_quests=[],
+            ),
+        )
+
+        response = await service.generate(request)
+        assert response.npc_id == "npc_001"
+        assert "Hello" in response.response_text
+        mock_engine.generate.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_with_mocked_vector_store(self) -> None:
+        from kernel_api.services import DialogueService
+        from kernel_api.schemas import DialogueRequest, WorldContext, WeatherCondition
+        from kernel_genesis.schemas import InferenceResponse
+
+        mock_engine = MagicMock()
+        mock_engine.generate.return_value = InferenceResponse(
+            generated_text="I remember you!",
+            tokens_generated=3,
+            prompt_tokens=10,
+            total_tokens=13,
+            latency_ms=50,
+            tokens_per_second=60.0,
+            finish_reason="stop",
+            model_id="test-model",
+            quantization="Q4_K_M",
+            fallback_used=False,
+            request_id="test-id",
+        )
+
+        mock_store = MagicMock()
+        mock_store.query.return_value = [{"document": "Previous conversation with NPC"}]
+
+        service = DialogueService(llm_engine=mock_engine, vector_store=mock_store)
+        request = DialogueRequest(
+            npc_id="npc_001",
+            player_input="Remember me?",
+            context=WorldContext(
+                time_of_day=12.0,
+                weather=WeatherCondition.CLEAR,
+                active_quests=[],
+            ),
+        )
+
+        response = await service.generate(request)
+        assert response.response_text == "I remember you!"
+        mock_store.query.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_fallback_without_llm_engine(self) -> None:
+        from kernel_api.services import DialogueService
+        from kernel_api.schemas import DialogueRequest, WorldContext, WeatherCondition
+
+        service = DialogueService()
+        request = DialogueRequest(
+            npc_id="npc_001",
+            player_input="Hello!",
+            context=WorldContext(
+                time_of_day=12.0,
+                weather=WeatherCondition.CLEAR,
+                active_quests=[],
+            ),
+        )
+
+        response = await service.generate(request)
+        assert "[Fallback]" in response.response_text
+        assert response.emotion == "neutral"
+
+
+class TestActionServiceDI:
+    """Tests for ActionService dependency injection."""
+
+    @pytest.mark.asyncio
+    async def test_with_mocked_validator(self) -> None:
+        from kernel_api.services import ActionService
+        from kernel_api.schemas import (
+            ActionRequest,
+            LLMIntent,
+            EntitySnapshot,
+            EntityType,
+            Position3D,
+            ValidationResult,
+            ActionType,
+        )
+
+        mock_validator = AsyncMock()
+        mock_validator.validate.return_value = ValidationResult(
+            valid=True,
+            reason="Action validated",
+            corrected_action=None,
+        )
+
+        service = ActionService(validator=mock_validator)
+        request = ActionRequest(
+            intent=LLMIntent(
+                action_type=ActionType.MOVE,
+                parameters={"destination": {"x": 10.0, "y": 0.0, "z": 0.0}},
+                confidence=0.9,
+            ),
+            entity_state=EntitySnapshot(
+                entity_id="player_001",
+                entity_type=EntityType.NPC,
+                position=Position3D(x=0.0, y=0.0, z=0.0),
+                distance=0.0,
+            ),
+        )
+
+        response = await service.execute(request)
+        assert response.validation.valid is True
+        mock_validator.validate.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_fallback_without_validator(self) -> None:
+        from kernel_api.services import ActionService
+        from kernel_api.schemas import (
+            ActionRequest,
+            LLMIntent,
+            EntitySnapshot,
+            EntityType,
+            Position3D,
+            ActionType,
+        )
+
+        service = ActionService()
+        request = ActionRequest(
+            intent=LLMIntent(
+                action_type=ActionType.MOVE,
+                parameters={},
+                confidence=0.9,
+            ),
+            entity_state=EntitySnapshot(
+                entity_id="player_001",
+                entity_type=EntityType.NPC,
+                position=Position3D(x=0.0, y=0.0, z=0.0),
+                distance=0.0,
+            ),
+        )
+
+        response = await service.execute(request)
+        assert response.validation.valid is True
+        assert "[Fallback]" in response.validation.reason
+
+    @pytest.mark.asyncio
+    async def test_validator_rejects_invalid_action(self) -> None:
+        from kernel_api.services import ActionService
+        from kernel_api.schemas import (
+            ActionRequest,
+            LLMIntent,
+            EntitySnapshot,
+            EntityType,
+            Position3D,
+            ValidationResult,
+            ActionType,
+        )
+
+        mock_validator = AsyncMock()
+        mock_validator.validate.return_value = ValidationResult(
+            valid=False,
+            reason="Invalid target",
+            corrected_action={"action_type": "idle"},
+        )
+
+        service = ActionService(validator=mock_validator)
+        request = ActionRequest(
+            intent=LLMIntent(
+                action_type=ActionType.ATTACK,
+                target="invalid_target",
+                confidence=0.9,
+            ),
+            entity_state=EntitySnapshot(
+                entity_id="player_001",
+                entity_type=EntityType.NPC,
+                position=Position3D(x=0.0, y=0.0, z=0.0),
+                distance=0.0,
+            ),
+        )
+
+        response = await service.execute(request)
+        assert response.validation.valid is False
+        assert response.engine_response["status"] == "rejected"
+
+
+class TestStateServiceDI:
+    """Tests for StateService dependency injection."""
+
+    @pytest.mark.asyncio
+    async def test_with_mocked_state_provider(self) -> None:
+        from kernel_api.services import StateService, StateProvider
+        from kernel_api.schemas import (
+            StateResponse,
+            PlayerPosition,
+            Position3D,
+            InventoryState,
+            VisibleEntities,
+        )
+        from datetime import datetime, timezone
+
+        mock_provider = MagicMock(spec=StateProvider)
+        mock_provider.get_entity_state.return_value = StateResponse(
+            entity_id="entity_001",
+            position=PlayerPosition(
+                position=Position3D(x=10.0, y=0.0, z=5.0),
+                rotation=0.0,
+                zone_id="test_zone",
+                timestamp=datetime.now(timezone.utc),
+            ),
+            inventory=InventoryState(items=[], capacity=100, weight=0.0, gold=0),
+            visible=VisibleEntities(entities=[], visibility_mask=1, max_range=100.0),
+        )
+
+        service = StateService(state_provider=mock_provider)
+        response = await service.get_state("entity_001")
+
+        assert response.entity_id == "entity_001"
+        mock_provider.get_entity_state.assert_called_once_with("entity_001")
+
+    @pytest.mark.asyncio
+    async def test_fallback_when_provider_returns_none(self) -> None:
+        from kernel_api.services import StateService, StateProvider
+
+        mock_provider = MagicMock(spec=StateProvider)
+        mock_provider.get_entity_state.return_value = None
+
+        service = StateService(state_provider=mock_provider)
+        response = await service.get_state("unknown_entity")
+
+        assert response.entity_id == "unknown_entity"
+        assert response.position.zone_id == "default_zone"
+
+    @pytest.mark.asyncio
+    async def test_fallback_without_provider(self) -> None:
+        from kernel_api.services import StateService
+
+        service = StateService()
+        response = await service.get_state("entity_001")
+
+        assert response.entity_id == "entity_001"
+        assert response.position.zone_id == "default_zone"

@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from kernel_api.config import load_eval_config
 from kernel_eval.schemas import (
     CoherenceEvaluation,
     ConsistencyEvaluation,
@@ -36,12 +37,9 @@ WORLD_BUILDING_THRESHOLD = 0.85
 TEMPORAL_LOGIC_THRESHOLD = 0.80
 OVERALL_THRESHOLD = 0.85
 
-MAX_VARIANCE_THRESHOLD = 0.15
-MULTI_PASS_COUNT = 3
-
-DEFAULT_JUDGE_MODEL_PATH = Path(
-    "models/Qwen3.5-4B-Q4/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf"
-)
+_eval_config = load_eval_config()
+MAX_VARIANCE_THRESHOLD = _eval_config.max_variance_threshold
+MULTI_PASS_COUNT = _eval_config.multi_pass_count
 
 
 class NarrativeCoherenceEvaluator:
@@ -54,8 +52,11 @@ class NarrativeCoherenceEvaluator:
     ) -> None:
         self._vector_store = vector_store
         self._judge_engine: LLMEngine | None = None
+        self._config = load_eval_config()
         self._judge_model_path = (
-            Path(judge_model_path) if judge_model_path else DEFAULT_JUDGE_MODEL_PATH
+            Path(judge_model_path)
+            if judge_model_path
+            else self._config.judge_model_path
         )
 
     def _get_judge_engine(self) -> LLMEngine:
@@ -109,7 +110,7 @@ class NarrativeCoherenceEvaluator:
     ) -> list[float]:
         engine = self._get_judge_engine()
         scores: list[float] = []
-        for _ in range(MULTI_PASS_COUNT):
+        for _ in range(self._config.multi_pass_count):
             full_prompt = f"{system_prompt}\n\n{evaluation_prompt}"
             request = InferenceRequest(
                 prompt=full_prompt,
@@ -126,7 +127,7 @@ class NarrativeCoherenceEvaluator:
         if len(scores) < 2:
             return True
         variance = statistics.variance(scores)
-        return variance <= MAX_VARIANCE_THRESHOLD
+        return variance <= self._config.max_variance_threshold
 
     def evaluate_dialogue(
         self, dialogue: str, context: dict[str, Any]

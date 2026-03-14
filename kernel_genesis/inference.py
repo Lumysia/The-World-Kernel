@@ -1,6 +1,5 @@
 # kernel_genesis/inference.py
 # GGUF Inference Engine for local LLM execution via llama-cpp-python.
-# Implements LLMEngine with sync/streaming generation per TDD-2-Genesis.md.
 
 from __future__ import annotations
 
@@ -12,19 +11,36 @@ from typing import Any
 
 from llama_cpp import Llama
 
+from kernel_api.config import load_llm_config
 from kernel_genesis.schemas import InferenceRequest, InferenceResponse, StreamingToken
 
 
 class ModelLoadError(Exception):
     """Raised when model loading fails."""
 
-    pass
+    def __init__(
+        self,
+        message: str,
+        model_path: Path | None = None,
+        reason: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.model_path = model_path
+        self.reason = reason
 
 
 class OutOfMemoryError(Exception):
     """Raised when GPU/system memory is insufficient."""
 
-    pass
+    def __init__(
+        self,
+        message: str,
+        memory_required: int | None = None,
+        memory_available: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.memory_required = memory_required
+        self.memory_available = memory_available
 
 
 @dataclass
@@ -43,20 +59,33 @@ class ModelConfig:
 class LLMEngine:
     """GGUF inference engine with lazy loading and model caching."""
 
-    _DEFAULT_MODEL_PATH = Path(
-        "models/Qwen3.5-4B-Q4/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf"
-    )
-    _DEFAULT_QUANTIZATION = "Q4_K_M"
-
     def __init__(
         self,
         primary_config: ModelConfig | None = None,
         fallback_config: ModelConfig | None = None,
     ) -> None:
-        self._primary_config = primary_config or ModelConfig(
-            model_path=self._DEFAULT_MODEL_PATH,
-            quantization=self._DEFAULT_QUANTIZATION,
-        )
+        if primary_config is None:
+            llm_config = load_llm_config()
+            primary_config = ModelConfig(
+                model_path=llm_config.model_path,
+                quantization=llm_config.default_quantization,
+                n_ctx=llm_config.n_ctx,
+                n_gpu_layers=llm_config.n_gpu_layers,
+                n_batch=llm_config.n_batch,
+                n_threads=llm_config.n_threads,
+                use_mmap=llm_config.use_mmap,
+            )
+            if llm_config.fallback_model_path is not None:
+                fallback_config = ModelConfig(
+                    model_path=llm_config.fallback_model_path,
+                    quantization=llm_config.default_quantization,
+                    n_ctx=llm_config.n_ctx,
+                    n_gpu_layers=llm_config.n_gpu_layers,
+                    n_batch=llm_config.n_batch,
+                    n_threads=llm_config.n_threads,
+                    use_mmap=llm_config.use_mmap,
+                )
+        self._primary_config = primary_config
         self._fallback_config = fallback_config
         self._model: Llama | None = None
         self._fallback_model: Llama | None = None
