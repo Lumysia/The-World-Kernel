@@ -77,8 +77,14 @@ class LLMEngine:
         self._active_model_id: str = primary_config.model
         self._fallback_used: bool = False
 
-    def _build_messages(self, prompt: str) -> list[dict[str, str]]:
-        return [{"role": "user", "content": prompt}]
+    def _build_messages(
+        self, prompt: str, system_prompt: str | None = None
+    ) -> list[dict[str, str]]:
+        messages: list[dict[str, str]] = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        return messages
 
     def _get_completion_kwargs(
         self,
@@ -88,7 +94,7 @@ class LLMEngine:
     ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": config.model,
-            "messages": self._build_messages(request.prompt),
+            "messages": self._build_messages(request.prompt, request.system_prompt),
             "max_tokens": request.max_tokens,
             "temperature": request.temperature,
             "stream": stream,
@@ -101,6 +107,8 @@ class LLMEngine:
             kwargs["stop"] = request.stop_sequences
         if request.top_p < 1.0:
             kwargs["top_p"] = request.top_p
+        if request.response_format:
+            kwargs["response_format"] = request.response_format
         return kwargs
 
     async def generate_stream(

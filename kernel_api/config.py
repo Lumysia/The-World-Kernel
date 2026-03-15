@@ -1,5 +1,9 @@
-# kernel_api/config.py
-# Centralized configuration via environment variables per TDD-2 and TDD-7.
+"""Centralized configuration via environment variables.
+
+Implements TDD-2 (Genesis) and TDD-7 (Deployment) specifications for
+environment-based configuration. Provides dataclasses for all subsystems
+including LLM, embedding, memory, GOAP, and evaluation settings.
+"""
 
 from dataclasses import dataclass, field
 from os import getenv
@@ -88,6 +92,29 @@ class EvalConfig:
     judge_model: str = "openai/gpt-4o"
     multi_pass_count: int = 3
     max_variance_threshold: float = 0.15
+
+
+@dataclass
+class DialogueServiceConfig:
+    """Configuration for DialogueService integration."""
+
+    coherence_threshold: float = 0.7
+    max_regeneration_retries: int = 2
+    memory_importance_default: float = 0.5
+    enable_goal_context: bool = True
+    enable_quality_evaluation: bool = True
+    vector_query_results: int = 3
+    memory_retrieval_limit: int = 5
+    llm_max_tokens: int = 512
+    llm_temperature: float = 0.7
+    llm_top_p: float = 0.9
+    llm_top_k: int = 40
+    context_display_limit: int = 3
+    memory_content_preview_length: int = 100
+    persona_traits_display_limit: int = 5
+    persona_quirks_display_limit: int = 3
+    world_factions_limit: int = 3
+    world_locations_limit: int = 3
 
 
 @dataclass
@@ -199,6 +226,39 @@ def load_eval_config() -> EvalConfig:
         judge_model=getenv("JUDGE_MODEL", "openai/gpt-4o"),
         multi_pass_count=int(getenv("EVAL_MULTI_PASS_COUNT", "3")),
         max_variance_threshold=float(getenv("EVAL_MAX_VARIANCE_THRESHOLD", "0.15")),
+    )
+
+
+def load_dialogue_service_config() -> DialogueServiceConfig:
+    """Load dialogue service configuration from environment variables."""
+    return DialogueServiceConfig(
+        coherence_threshold=float(getenv("DIALOGUE_COHERENCE_THRESHOLD", "0.7")),
+        max_regeneration_retries=int(getenv("DIALOGUE_MAX_REGENERATION_RETRIES", "2")),
+        memory_importance_default=float(
+            getenv("DIALOGUE_MEMORY_IMPORTANCE_DEFAULT", "0.5")
+        ),
+        enable_goal_context=_parse_bool(getenv("DIALOGUE_ENABLE_GOAL_CONTEXT", "true")),
+        enable_quality_evaluation=_parse_bool(
+            getenv("DIALOGUE_ENABLE_QUALITY_EVALUATION", "true")
+        ),
+        vector_query_results=int(getenv("DIALOGUE_VECTOR_QUERY_RESULTS", "3")),
+        memory_retrieval_limit=int(getenv("DIALOGUE_MEMORY_RETRIEVAL_LIMIT", "5")),
+        llm_max_tokens=int(getenv("DIALOGUE_LLM_MAX_TOKENS", "512")),
+        llm_temperature=float(getenv("DIALOGUE_LLM_TEMPERATURE", "0.7")),
+        llm_top_p=float(getenv("DIALOGUE_LLM_TOP_P", "0.9")),
+        llm_top_k=int(getenv("DIALOGUE_LLM_TOP_K", "40")),
+        context_display_limit=int(getenv("DIALOGUE_CONTEXT_DISPLAY_LIMIT", "3")),
+        memory_content_preview_length=int(
+            getenv("DIALOGUE_MEMORY_CONTENT_PREVIEW_LENGTH", "100")
+        ),
+        persona_traits_display_limit=int(
+            getenv("DIALOGUE_PERSONA_TRAITS_DISPLAY_LIMIT", "5")
+        ),
+        persona_quirks_display_limit=int(
+            getenv("DIALOGUE_PERSONA_QUIRKS_DISPLAY_LIMIT", "3")
+        ),
+        world_factions_limit=int(getenv("DIALOGUE_WORLD_FACTIONS_LIMIT", "3")),
+        world_locations_limit=int(getenv("DIALOGUE_WORLD_LOCATIONS_LIMIT", "3")),
     )
 
 

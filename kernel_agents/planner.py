@@ -369,7 +369,7 @@ class GoalPlanner:
             request = InferenceRequest(
                 request_id=str(uuid4()),
                 prompt=f"Generate NPC goals as JSON array:\n{prompt}\n\nGoals:",
-                max_tokens=512,
+                max_tokens=512000,
                 temperature=0.7,
             )
             response = self._llm_engine.generate(request)

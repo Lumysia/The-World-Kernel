@@ -571,9 +571,9 @@ def client_with_mock_dialogue(app_with_mock_dialogue):
 
 
 class TestDialogueEndpoint:
-    """Tests for POST /api/v1/dialogue endpoint."""
+    """Tests for POST /api/v1/dialogue/async endpoint."""
 
-    def test_dialogue_endpoint_returns_200(self, client_with_mock_dialogue):
+    def test_dialogue_endpoint_returns_202(self, client_with_mock_dialogue):
         request_data = {
             "npc_id": "npc_001",
             "player_input": "Hello!",
@@ -583,8 +583,10 @@ class TestDialogueEndpoint:
                 "active_quests": [],
             },
         }
-        response = client_with_mock_dialogue.post("/api/v1/dialogue", json=request_data)
-        assert response.status_code == 200
+        response = client_with_mock_dialogue.post(
+            "/api/v1/dialogue/async", json=request_data
+        )
+        assert response.status_code == 202
 
     def test_dialogue_response_structure(self, client_with_mock_dialogue):
         request_data = {
@@ -596,14 +598,16 @@ class TestDialogueEndpoint:
                 "active_quests": [],
             },
         }
-        response = client_with_mock_dialogue.post("/api/v1/dialogue", json=request_data)
+        response = client_with_mock_dialogue.post(
+            "/api/v1/dialogue/async", json=request_data
+        )
         data = response.json()
-        assert "npc_id" in data
-        assert "response_text" in data
-        assert "emotion" in data
-        assert "latency_ms" in data
+        assert "task_id" in data
+        assert "status" in data
+        assert "message" in data
+        assert "created_at" in data
 
-    def test_dialogue_latency_target(self, client_with_mock_dialogue):
+    def test_dialogue_status_field(self, client_with_mock_dialogue):
         request_data = {
             "npc_id": "npc_001",
             "player_input": "Hello!",
@@ -613,9 +617,11 @@ class TestDialogueEndpoint:
                 "active_quests": [],
             },
         }
-        response = client_with_mock_dialogue.post("/api/v1/dialogue", json=request_data)
+        response = client_with_mock_dialogue.post(
+            "/api/v1/dialogue/async", json=request_data
+        )
         data = response.json()
-        assert data["latency_ms"] < 1500
+        assert data["status"] == "pending"
 
 
 class TestActionEndpoint:
@@ -1615,13 +1621,14 @@ class TestDialogueServiceDI:
         from kernel_genesis.schemas import InferenceResponse
 
         mock_engine = MagicMock()
+        # Return JSON-formatted response as expected by structured output
         mock_engine.generate.return_value = InferenceResponse(
-            generated_text="Hello, traveler!",
-            tokens_generated=3,
-            prompt_tokens=10,
-            total_tokens=13,
+            generated_text='{"response_text": "Hello, traveler!", "emotion": "friendly"}',
+            tokens_generated=10,
+            prompt_tokens=15,
+            total_tokens=25,
             latency_ms=50,
-            tokens_per_second=60.0,
+            tokens_per_second=200.0,
             finish_reason="stop",
             model_id="test-model",
             quantization="Q4_K_M",
@@ -1643,6 +1650,7 @@ class TestDialogueServiceDI:
         response = await service.generate(request)
         assert response.npc_id == "npc_001"
         assert "Hello" in response.response_text
+        assert response.emotion == "friendly"
         mock_engine.generate.assert_called_once()
 
     @pytest.mark.asyncio
@@ -1652,13 +1660,14 @@ class TestDialogueServiceDI:
         from kernel_genesis.schemas import InferenceResponse
 
         mock_engine = MagicMock()
+        # Return JSON-formatted response as expected by structured output
         mock_engine.generate.return_value = InferenceResponse(
-            generated_text="I remember you!",
-            tokens_generated=3,
-            prompt_tokens=10,
-            total_tokens=13,
+            generated_text='{"response_text": "I remember you!", "emotion": "happy"}',
+            tokens_generated=10,
+            prompt_tokens=15,
+            total_tokens=25,
             latency_ms=50,
-            tokens_per_second=60.0,
+            tokens_per_second=200.0,
             finish_reason="stop",
             model_id="test-model",
             quantization="Q4_K_M",
@@ -1682,6 +1691,7 @@ class TestDialogueServiceDI:
 
         response = await service.generate(request)
         assert response.response_text == "I remember you!"
+        assert response.emotion == "happy"
         mock_store.query.assert_called_once()
 
     @pytest.mark.asyncio
@@ -1703,6 +1713,50 @@ class TestDialogueServiceDI:
         response = await service.generate(request)
         assert "[Fallback]" in response.response_text
         assert response.emotion == "neutral"
+
+    @pytest.mark.asyncio
+    async def test_json_fallback_on_invalid_json(self) -> None:
+        """Test that service falls back gracefully when model returns non-JSON."""
+        from kernel_api.services import DialogueService
+        from kernel_api.schemas import DialogueRequest, WorldContext, WeatherCondition
+        from kernel_genesis.schemas import InferenceResponse
+
+        mock_engine = MagicMock()
+        mock_engine.generate.return_value = InferenceResponse(
+            generated_text="Hello there, brave adventurer!",
+            tokens_generated=5,
+            prompt_tokens=10,
+            total_tokens=15,
+            latency_ms=50,
+            tokens_per_second=100.0,
+            finish_reason="stop",
+            model_id="test-model",
+            quantization="Q4_K_M",
+            fallback_used=False,
+            request_id="test-id",
+        )
+
+        service = DialogueService(llm_engine=mock_engine)
+        request = DialogueRequest(
+            npc_id="npc_001",
+            player_input="Hello!",
+            context=WorldContext(
+                time_of_day=12.0,
+                weather=WeatherCondition.CLEAR,
+                active_quests=[],
+            ),
+        )
+
+        response = await service.generate(request)
+        assert response.response_text == "Hello there, brave adventurer!"
+        assert response.emotion in [
+            "neutral",
+            "friendly",
+            "angry",
+            "sad",
+            "fearful",
+            "happy",
+        ]
 
 
 class TestActionServiceDI:

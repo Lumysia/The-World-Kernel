@@ -139,6 +139,7 @@ class TestInferenceRequest:
         assert request.temperature == 0.5
         assert request.top_p == 0.8
         assert request.top_k == 50
+        assert request.stop_sequences is not None
         assert len(request.stop_sequences) == 2
         assert request.npc_id == "npc-123"
         assert request.stream is False

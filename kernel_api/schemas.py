@@ -6,8 +6,18 @@
 from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from kernel_genesis.schemas import (
+    EventEntity,
+    FactionEntity,
+    ItemEntity,
+    LocationEntity,
+    NPCEntity,
+)
+from kernel_genesis.schemas import ItemType, Rarity
 
 
 class Position3D(BaseModel):
@@ -370,3 +380,201 @@ class UnsubscribeMessage(BaseModel):
 
     type: str = "unsubscribe"
     task_id: str
+
+
+class NPCCreateRequest(BaseModel):
+    """Request to create a new NPC."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str = Field(max_length=64)
+    description: str = Field(max_length=1000)
+    faction_id: UUID | None = None
+    location_id: UUID
+    role: str = Field(max_length=64)
+    personality: dict[str, Any]
+    motivations: list[str] = Field(max_length=5)
+    relationships: dict[str, Any]
+    dialogue_style: str = Field(max_length=256)
+    memory_capacity: int = 100
+    generate: bool = False
+
+
+class NPCUpdateRequest(BaseModel):
+    """Request to update an existing NPC."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str | None = Field(default=None, max_length=64)
+    description: str | None = Field(default=None, max_length=1000)
+    faction_id: UUID | None = None
+    location_id: UUID | None = None
+    role: str | None = Field(default=None, max_length=64)
+    personality: dict[str, Any] | None = None
+    motivations: list[str] | None = Field(default=None, max_length=5)
+    relationships: dict[str, Any] | None = None
+    dialogue_style: str | None = Field(default=None, max_length=256)
+    memory_capacity: int | None = None
+
+
+class NPCResponse(BaseModel):
+    """Response containing NPC details."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    npc_id: UUID
+    name: str
+    description: str
+    faction_id: UUID | None
+    location_id: UUID
+    role: str
+    personality: dict[str, Any]
+    motivations: list[str]
+    relationships: dict[str, Any]
+    dialogue_style: str
+    memory_capacity: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ItemCreateRequest(BaseModel):
+    """Request to create a new item."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str = Field(max_length=64)
+    description: str = Field(max_length=500)
+    item_type: ItemType
+    rarity: Rarity
+    stats: dict[str, Any]
+    lore: str | None = Field(default=None, max_length=1000)
+    location_id: UUID | None = None
+    faction_id: UUID | None = None
+
+
+class ItemResponse(BaseModel):
+    """Response containing item details."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    item_id: UUID
+    name: str
+    description: str
+    item_type: ItemType
+    rarity: Rarity
+    stats: dict[str, Any]
+    lore: str | None
+    location_id: UUID | None
+    faction_id: UUID | None
+    created_at: datetime
+
+
+class WorldGenerateRequest(BaseModel):
+    """Request to generate a new world."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    seed: int = Field(ge=0, le=4294967295)
+    config: dict[str, Any] | None = None
+
+
+class WorldStateResponse(BaseModel):
+    """Response containing complete world state."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    world_id: UUID
+    seed: int
+    factions: list[FactionEntity]
+    locations: list[LocationEntity]
+    npcs: list[NPCEntity]
+    events: list[EventEntity]
+    items: list[ItemEntity]
+    created_at: datetime
+    metadata: dict[str, Any]
+
+
+class MemoryResponse(BaseModel):
+    """Response containing a single memory."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    memory_id: UUID
+    npc_id: UUID
+    content: str
+    importance: float
+    timestamp: datetime
+    embedding: list[float] | None = None
+
+
+class MemoryListResponse(BaseModel):
+    """Response containing list of memories for an NPC."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    npc_id: UUID
+    memories: list[MemoryResponse]
+    total_count: int
+
+
+class TerrainGenerateRequest(BaseModel):
+    """Request to generate terrain data."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    seed: int = Field(ge=0, le=4294967295)
+    width: int = Field(ge=16, le=1024)
+    height: int = Field(ge=16, le=1024)
+    config: dict[str, Any] | None = None
+
+
+class TerrainDataResponse(BaseModel):
+    """Response containing generated terrain data."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    heightmap: list[list[float]]
+    biome_map: list[list[int]]
+    seed: int
+    width: int
+    height: int
+    configs: dict[str, Any]
+
+
+class ErrorCode(str, Enum):
+    """Error classification codes."""
+
+    ENTITY_NOT_FOUND = "ENTITY_NOT_FOUND"
+    VALIDATION_ERROR = "VALIDATION_ERROR"
+    GENERATION_FAILED = "GENERATION_FAILED"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+class ErrorResponse(BaseModel):
+    """Standard error response."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    error_code: ErrorCode
+    message: str
+    details: dict[str, Any] | None = None
+
+
+class ValidationErrorDetail(BaseModel):
+    """Detail for a single validation error."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    field: str
+    message: str
+    invalid_value: Any
+
+
+class ValidationErrorResponse(BaseModel):
+    """Response for validation errors with details."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    error_code: ErrorCode = ErrorCode.VALIDATION_ERROR
+    message: str
+    errors: list[ValidationErrorDetail]

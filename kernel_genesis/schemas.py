@@ -68,12 +68,21 @@ class InferenceRequest(BaseModel):
     temperature: float = Field(default=0.7, ge=0, le=2)
     top_p: float = Field(default=0.9, ge=0, le=1)
     top_k: int = Field(default=40, ge=1, le=100)
-    stop_sequences: list[str] = Field(default_factory=list, max_length=10)
+    stop_sequences: list[str] | None = Field(default=None, max_length=10)
     context_documents: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
     npc_id: str | None = Field(default=None, max_length=64)
     stream: bool = Field(default=True)
     request_id: str = Field(
         ..., pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    )
+    response_format: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional response format specification for JSON mode or structured output",
+    )
+    system_prompt: str | None = Field(
+        default=None,
+        max_length=8000,
+        description="Optional system prompt to guide model behavior",
     )
 
 

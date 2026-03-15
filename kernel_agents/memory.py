@@ -136,7 +136,12 @@ class MemoryManager:
                 filter={"npc_id": str(npc_id)},
             )
             result_ids = {r["id"] for r in vector_results if r.get("id")}
-            memories = [m for m in memories if str(m.memory_id) in result_ids]
+            memories = [
+                m
+                for m in memories
+                if str(m.memory_id) in result_ids
+                or m.memory_level in (MemoryLevel.WORKING, MemoryLevel.SHORT_TERM)
+            ]
 
         memories.sort(key=lambda m: m.current_strength, reverse=True)
         return memories[:limit]

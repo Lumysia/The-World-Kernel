@@ -1,12 +1,16 @@
-# kernel_api/routes.py
-# REST API endpoints for The Bridge communication layer.
-# Implements TDD-1-Bridge.md Section 3.1 specifications.
+"""REST API endpoints for The Bridge communication layer.
+
+Implements TDD-1 (Bridge) Section 3.1 specifications for dialogue,
+action, state, checkpoint, and health endpoints. Provides async task
+management for long-running operations.
+"""
 
 from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -20,23 +24,42 @@ from kernel_api.schemas import (
     DialogueRequest,
     DialogueResponse,
     HealthStatus,
+    ItemCreateRequest,
+    ItemResponse,
+    MemoryListResponse,
+    NPCCreateRequest,
+    NPCResponse,
+    NPCUpdateRequest,
     StateResponse,
     TaskStatusResponse,
+    TerrainDataResponse,
+    TerrainGenerateRequest,
     WeatherCondition,
     WorldContext,
+    WorldGenerateRequest,
+    WorldStateResponse,
 )
-from kernel_api.services import (
+from kernel_api.services import DialogueService, get_dialogue_service
+from kernel_api.services_support import (
     ActionService,
     CheckpointService,
-    DialogueService,
     HealthService,
+    ItemService,
+    MemoryService,
+    NPCService,
     StateService,
+    TerrainService,
+    WorldService,
     get_action_service,
     get_checkpoint_service,
-    get_dialogue_service,
     get_health_service,
+    get_item_service,
+    get_memory_service,
+    get_npc_service,
     get_state_service,
     get_task_manager,
+    get_terrain_service,
+    get_world_service,
 )
 from kernel_api.schemas import (
     ErrorInfo,
@@ -214,3 +237,171 @@ def _default_world_context() -> WorldContext:
         weather=WeatherCondition.CLEAR,
         active_quests=[],
     )
+
+
+@router.post(
+    "/npcs",
+    response_model=NPCResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new NPC",
+)
+async def create_npc(
+    request: NPCCreateRequest,
+    service: NPCService = Depends(get_npc_service),
+) -> NPCResponse:
+    """Create a new NPC entity in the world."""
+    return await service.create(request)
+
+
+@router.get(
+    "/npcs/{npc_id}",
+    response_model=NPCResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve NPC by ID",
+)
+async def get_npc(
+    npc_id: UUID,
+    service: NPCService = Depends(get_npc_service),
+) -> NPCResponse:
+    """Retrieve an NPC entity by its unique identifier."""
+    response = await service.get(npc_id)
+    if response is None:
+        raise HTTPException(status_code=404, detail="NPC not found")
+    return response
+
+
+@router.put(
+    "/npcs/{npc_id}",
+    response_model=NPCResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Update NPC",
+)
+async def update_npc(
+    npc_id: UUID,
+    request: NPCUpdateRequest,
+    service: NPCService = Depends(get_npc_service),
+) -> NPCResponse:
+    """Update an existing NPC entity."""
+    response = await service.update(npc_id, request)
+    if response is None:
+        raise HTTPException(status_code=404, detail="NPC not found")
+    return response
+
+
+@router.delete(
+    "/npcs/{npc_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete NPC",
+)
+async def delete_npc(
+    npc_id: UUID,
+    service: NPCService = Depends(get_npc_service),
+) -> None:
+    """Delete an NPC entity from the world."""
+    deleted = await service.delete(npc_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="NPC not found")
+
+
+@router.post(
+    "/items",
+    response_model=ItemResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new item",
+)
+async def create_item(
+    request: ItemCreateRequest,
+    service: ItemService = Depends(get_item_service),
+) -> ItemResponse:
+    """Create a new item entity in the world."""
+    return await service.create(request)
+
+
+@router.get(
+    "/items/{item_id}",
+    response_model=ItemResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve item by ID",
+)
+async def get_item(
+    item_id: UUID,
+    service: ItemService = Depends(get_item_service),
+) -> ItemResponse:
+    """Retrieve an item entity by its unique identifier."""
+    response = await service.get(item_id)
+    if response is None:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return response
+
+
+@router.post(
+    "/world/generate",
+    response_model=WorldStateResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Generate world",
+)
+async def generate_world(
+    request: WorldGenerateRequest,
+    service: WorldService = Depends(get_world_service),
+) -> WorldStateResponse:
+    """Initiate asynchronous world generation."""
+    return await service.generate(request)
+
+
+@router.get(
+    "/world",
+    response_model=WorldStateResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve world state",
+)
+async def get_world_state(
+    service: WorldService = Depends(get_world_service),
+) -> WorldStateResponse:
+    """Retrieve the current world state."""
+    response = await service.get_state()
+    if response is None:
+        raise HTTPException(status_code=404, detail="World state not found")
+    return response
+
+
+@router.get(
+    "/npcs/{npc_id}/memories",
+    response_model=MemoryListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve NPC memories",
+)
+async def get_npc_memories(
+    npc_id: UUID,
+    service: MemoryService = Depends(get_memory_service),
+) -> MemoryListResponse:
+    """Retrieve all memories for a specific NPC."""
+    return await service.get_memories(npc_id)
+
+
+@router.delete(
+    "/memories/{memory_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete memory",
+)
+async def delete_memory(
+    memory_id: UUID,
+    service: MemoryService = Depends(get_memory_service),
+) -> None:
+    """Delete a specific memory by its identifier."""
+    deleted = await service.delete_memory(memory_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Memory not found")
+
+
+@router.post(
+    "/terrain/generate",
+    response_model=TerrainDataResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Generate terrain",
+)
+async def generate_terrain(
+    request: TerrainGenerateRequest,
+    service: TerrainService = Depends(get_terrain_service),
+) -> TerrainDataResponse:
+    """Initiate asynchronous terrain generation."""
+    return await service.generate(request)
