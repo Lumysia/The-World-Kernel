@@ -7,8 +7,11 @@ for all service classes.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
 from kernel_api.schemas import (
@@ -32,7 +35,7 @@ from kernel_api.schemas import (
     WorldStateResponse,
 )
 
-from kernel_genesis.schemas import ItemEntity, NPCEntity
+from kernel_genesis.schemas import ItemEntity
 
 if TYPE_CHECKING:
     from kernel_agents.memory import MemoryManager
@@ -229,7 +232,9 @@ class HealthService:
 
 
 class NPCService:
-    """Service for NPC entity management."""
+    """Service for NPC entity management with JSON file persistence."""
+
+    NPC_DIR = Path("data/npc_profiles")
 
     def __init__(
         self,
@@ -238,15 +243,61 @@ class NPCService:
     ) -> None:
         self._synthesizer = synthesizer
         self._memory_manager = memory_manager
-        self._npcs: dict[UUID, NPCEntity] = {}
-        self._created_at: dict[UUID, datetime] = {}
-        self._updated_at: dict[UUID, datetime] = {}
+        self._cache: dict[UUID, NPCResponse] = {}
+        self.NPC_DIR.mkdir(parents=True, exist_ok=True)
+        self._load_all()
+
+    def _load_all(self) -> None:
+        for fp in self.NPC_DIR.glob("*.json"):
+            try:
+                data = json.loads(fp.read_text())
+                npc = NPCResponse(
+                    npc_id=UUID(data["npc_id"]),
+                    name=data["name"],
+                    description=data.get("description"),
+                    faction_id=UUID(data["faction_id"]) if data.get("faction_id") else None,
+                    location_id=UUID(data["location_id"]) if data.get("location_id") else None,
+                    role=data.get("role"),
+                    personality=data.get("personality"),
+                    motivations=data.get("motivations"),
+                    relationships=data.get("relationships"),
+                    dialogue_style=data.get("dialogue_style"),
+                    memory_capacity=data.get("memory_capacity"),
+                    created_at=datetime.fromisoformat(data["created_at"]),
+                    updated_at=datetime.fromisoformat(data["updated_at"]),
+                )
+                self._cache[npc.npc_id] = npc
+            except (json.JSONDecodeError, KeyError, ValueError):
+                continue
+
+    def _save(self, npc: NPCResponse) -> None:
+        data = {
+            "npc_id": str(npc.npc_id),
+            "name": npc.name,
+            "description": npc.description,
+            "faction_id": str(npc.faction_id) if npc.faction_id else None,
+            "location_id": str(npc.location_id) if npc.location_id else None,
+            "role": npc.role,
+            "personality": npc.personality,
+            "motivations": npc.motivations,
+            "relationships": npc.relationships,
+            "dialogue_style": npc.dialogue_style,
+            "memory_capacity": npc.memory_capacity,
+            "created_at": npc.created_at.isoformat(),
+            "updated_at": npc.updated_at.isoformat(),
+        }
+        fp = self.NPC_DIR / f"{npc.npc_id}.json"
+        fp.write_text(json.dumps(data, indent=2))
+
+    def _delete_file(self, npc_id: UUID) -> None:
+        fp = self.NPC_DIR / f"{npc_id}.json"
+        if fp.exists():
+            fp.unlink()
 
     async def create(self, request: NPCCreateRequest) -> NPCResponse:
         npc_id = uuid4()
         now = datetime.now(timezone.utc)
-
-        npc = NPCEntity(
+        npc = NPCResponse(
             npc_id=npc_id,
             name=request.name,
             description=request.description,
@@ -258,114 +309,48 @@ class NPCService:
             relationships=request.relationships,
             dialogue_style=request.dialogue_style,
             memory_capacity=request.memory_capacity,
-        )
-
-        self._npcs[npc_id] = npc
-        self._created_at[npc_id] = now
-        self._updated_at[npc_id] = now
-
-        return NPCResponse(
-            npc_id=npc_id,
-            name=npc.name,
-            description=npc.description,
-            faction_id=npc.faction_id,
-            location_id=npc.location_id,
-            role=npc.role,
-            personality=npc.personality,
-            motivations=npc.motivations,
-            relationships=npc.relationships,
-            dialogue_style=npc.dialogue_style,
-            memory_capacity=npc.memory_capacity,
             created_at=now,
             updated_at=now,
         )
+        self._cache[npc_id] = npc
+        self._save(npc)
+        return npc
 
     async def get(self, npc_id: UUID) -> NPCResponse | None:
-        npc = self._npcs.get(npc_id)
-        if npc is None:
-            return None
-
-        return NPCResponse(
-            npc_id=npc.npc_id,
-            name=npc.name,
-            description=npc.description,
-            faction_id=npc.faction_id,
-            location_id=npc.location_id,
-            role=npc.role,
-            personality=npc.personality,
-            motivations=npc.motivations,
-            relationships=npc.relationships,
-            dialogue_style=npc.dialogue_style,
-            memory_capacity=npc.memory_capacity,
-            created_at=self._created_at[npc_id],
-            updated_at=self._updated_at[npc_id],
-        )
+        return self._cache.get(npc_id)
 
     async def update(
         self, npc_id: UUID, request: NPCUpdateRequest
     ) -> NPCResponse | None:
-        npc = self._npcs.get(npc_id)
-        if npc is None:
+        existing = self._cache.get(npc_id)
+        if existing is None:
             return None
 
         now = datetime.now(timezone.utc)
-
-        updated_npc = NPCEntity(
+        updated = NPCResponse(
             npc_id=npc_id,
-            name=request.name if request.name is not None else npc.name,
-            description=request.description
-            if request.description is not None
-            else npc.description,
-            faction_id=request.faction_id
-            if request.faction_id is not None
-            else npc.faction_id,
-            location_id=request.location_id
-            if request.location_id is not None
-            else npc.location_id,
-            role=request.role if request.role is not None else npc.role,
-            personality=request.personality
-            if request.personality is not None
-            else npc.personality,
-            motivations=request.motivations
-            if request.motivations is not None
-            else npc.motivations,
-            relationships=request.relationships
-            if request.relationships is not None
-            else npc.relationships,
-            dialogue_style=request.dialogue_style
-            if request.dialogue_style is not None
-            else npc.dialogue_style,
-            memory_capacity=request.memory_capacity
-            if request.memory_capacity is not None
-            else npc.memory_capacity,
-        )
-
-        self._npcs[npc_id] = updated_npc
-        self._updated_at[npc_id] = now
-
-        return NPCResponse(
-            npc_id=updated_npc.npc_id,
-            name=updated_npc.name,
-            description=updated_npc.description,
-            faction_id=updated_npc.faction_id,
-            location_id=updated_npc.location_id,
-            role=updated_npc.role,
-            personality=updated_npc.personality,
-            motivations=updated_npc.motivations,
-            relationships=updated_npc.relationships,
-            dialogue_style=updated_npc.dialogue_style,
-            memory_capacity=updated_npc.memory_capacity,
-            created_at=self._created_at[npc_id],
+            name=request.name if request.name is not None else existing.name,
+            description=request.description if request.description is not None else existing.description,
+            faction_id=request.faction_id if request.faction_id is not None else existing.faction_id,
+            location_id=request.location_id if request.location_id is not None else existing.location_id,
+            role=request.role if request.role is not None else existing.role,
+            personality=request.personality if request.personality is not None else existing.personality,
+            motivations=request.motivations if request.motivations is not None else existing.motivations,
+            relationships=request.relationships if request.relationships is not None else existing.relationships,
+            dialogue_style=request.dialogue_style if request.dialogue_style is not None else existing.dialogue_style,
+            memory_capacity=request.memory_capacity if request.memory_capacity is not None else existing.memory_capacity,
+            created_at=existing.created_at,
             updated_at=now,
         )
+        self._cache[npc_id] = updated
+        self._save(updated)
+        return updated
 
     async def delete(self, npc_id: UUID) -> bool:
-        if npc_id not in self._npcs:
+        if npc_id not in self._cache:
             return False
-
-        del self._npcs[npc_id]
-        del self._created_at[npc_id]
-        del self._updated_at[npc_id]
+        del self._cache[npc_id]
+        self._delete_file(npc_id)
         return True
 
 
@@ -491,6 +476,9 @@ class MemoryService:
                 content=mem.content,
                 importance=mem.importance,
                 timestamp=mem.timestamp,
+                memory_level=mem.memory_level.value,
+                access_count=mem.access_count,
+                current_strength=mem.current_strength,
                 embedding=mem.embedding,
             )
             for mem in memories
@@ -507,6 +495,54 @@ class MemoryService:
             return False
 
         return self._memory_manager.forget_memory(memory_id)
+
+    async def consolidate_memories(self, npc_id: UUID) -> "MemoryConsolidateResponse":
+        """Consolidate memories for an NPC (promote/demote between levels)."""
+        from kernel_api.schemas import MemoryConsolidateResponse
+
+        if self._memory_manager is None:
+            return MemoryConsolidateResponse(npc_id=npc_id, changes=0, stats={})
+
+        changes = self._memory_manager.consolidate_memories(npc_id)
+        stats = self._memory_manager.get_memory_stats(npc_id)
+
+        return MemoryConsolidateResponse(
+            npc_id=npc_id,
+            changes=changes,
+            stats=stats,
+        )
+
+    async def get_memory_stats(self, npc_id: UUID) -> "MemoryStatsResponse":
+        """Get memory statistics for an NPC."""
+        from kernel_api.schemas import MemoryStatsResponse
+
+        if self._memory_manager is None:
+            return MemoryStatsResponse(
+                npc_id=npc_id,
+                l1_count=0,
+                l2_count=0,
+                l3_count=0,
+                l4_count=0,
+                total_memories=0,
+            )
+
+        stats = self._memory_manager.get_memory_stats(npc_id)
+
+        return MemoryStatsResponse(
+            npc_id=npc_id,
+            l1_count=stats["l1_count"],
+            l2_count=stats["l2_count"],
+            l3_count=stats["l3_count"],
+            l4_count=stats["l4_count"],
+            total_memories=stats["total_memories"],
+        )
+
+    async def decay_memories(self, npc_id: UUID) -> int:
+        """Apply decay to all memories for an NPC. Returns count of forgotten."""
+        if self._memory_manager is None:
+            return 0
+
+        return self._memory_manager.decay_memories(npc_id)
 
 
 class TerrainService:
@@ -579,13 +615,23 @@ _item_service_instance: ItemService | None = None
 _world_service_instance: WorldService | None = None
 _memory_service_instance: MemoryService | None = None
 _terrain_service_instance: TerrainService | None = None
+_memory_manager_instance: MemoryManager | None = None
+
+
+@lru_cache(maxsize=1)
+def get_memory_manager() -> MemoryManager:
+    """Singleton MemoryManager instance shared across all services."""
+    from kernel_agents.memory import MemoryManager
+    from kernel_genesis import VectorStore
+
+    return MemoryManager(vector_store=VectorStore())
 
 
 def get_npc_service() -> NPCService:
     """Dependency injection provider for NPCService (singleton)."""
     global _npc_service_instance
     if _npc_service_instance is None:
-        _npc_service_instance = NPCService()
+        _npc_service_instance = NPCService(memory_manager=get_memory_manager())
     return _npc_service_instance
 
 
@@ -609,7 +655,7 @@ def get_memory_service() -> MemoryService:
     """Dependency injection provider for MemoryService (singleton)."""
     global _memory_service_instance
     if _memory_service_instance is None:
-        _memory_service_instance = MemoryService()
+        _memory_service_instance = MemoryService(memory_manager=get_memory_manager())
     return _memory_service_instance
 
 

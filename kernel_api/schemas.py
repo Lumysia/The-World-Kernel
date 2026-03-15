@@ -424,15 +424,15 @@ class NPCResponse(BaseModel):
 
     npc_id: UUID
     name: str
-    description: str
-    faction_id: UUID | None
-    location_id: UUID
-    role: str
-    personality: dict[str, Any]
-    motivations: list[str]
-    relationships: dict[str, Any]
-    dialogue_style: str
-    memory_capacity: int
+    description: str | None = None
+    faction_id: UUID | None = None
+    location_id: UUID | None = None
+    role: str | None = None
+    personality: dict[str, Any] | None = None
+    motivations: list[str] | None = None
+    relationships: dict[str, Any] | None = None
+    dialogue_style: str | None = None
+    memory_capacity: int | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -504,6 +504,9 @@ class MemoryResponse(BaseModel):
     content: str
     importance: float
     timestamp: datetime
+    memory_level: str = "working"
+    access_count: int = 0
+    current_strength: float = 0.5
     embedding: list[float] | None = None
 
 
@@ -515,6 +518,29 @@ class MemoryListResponse(BaseModel):
     npc_id: UUID
     memories: list[MemoryResponse]
     total_count: int
+
+
+class MemoryConsolidateResponse(BaseModel):
+    """Response after memory consolidation operation."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    npc_id: UUID
+    changes: int
+    stats: dict[str, int]
+
+
+class MemoryStatsResponse(BaseModel):
+    """Response containing memory statistics for an NPC."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    npc_id: UUID
+    l1_count: int
+    l2_count: int
+    l3_count: int
+    l4_count: int
+    total_memories: int
 
 
 class TerrainGenerateRequest(BaseModel):

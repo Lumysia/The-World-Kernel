@@ -61,7 +61,7 @@ class MemoryConfig:
     beta: float = 0.1
     alpha: float = 0.5
     gamma: float = 0.5
-    t_promote_l1_l2: float = 0.3
+    t_promote_l1_l2: float = 0.6
     t_promote_l2_l3: float = 0.5
     t_demote: float = 0.1
     a_min_l1_l2: int = 3
@@ -102,7 +102,7 @@ class DialogueServiceConfig:
     max_regeneration_retries: int = 2
     memory_importance_default: float = 0.5
     enable_goal_context: bool = True
-    enable_quality_evaluation: bool = True
+    enable_quality_evaluation: bool = False
     vector_query_results: int = 3
     memory_retrieval_limit: int = 5
     llm_max_tokens: int = 512
@@ -239,7 +239,7 @@ def load_dialogue_service_config() -> DialogueServiceConfig:
         ),
         enable_goal_context=_parse_bool(getenv("DIALOGUE_ENABLE_GOAL_CONTEXT", "true")),
         enable_quality_evaluation=_parse_bool(
-            getenv("DIALOGUE_ENABLE_QUALITY_EVALUATION", "true")
+            getenv("DIALOGUE_ENABLE_QUALITY_EVALUATION", "false")
         ),
         vector_query_results=int(getenv("DIALOGUE_VECTOR_QUERY_RESULTS", "3")),
         memory_retrieval_limit=int(getenv("DIALOGUE_MEMORY_RETRIEVAL_LIMIT", "5")),

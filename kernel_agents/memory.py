@@ -50,6 +50,7 @@ class MemoryManager:
         self._all_memories: dict[UUID, MemoryEntry] = {}
         self._consolidation_task: asyncio.Task[None] | None = None
         self._consolidation_running: bool = False
+        self._load_from_vectordb()
 
     def add_memory(
         self,
@@ -115,6 +116,7 @@ class MemoryManager:
         npc_id: UUID,
         query: str | None = None,
         limit: int = 10,
+        update_access: bool = True,
     ) -> list[MemoryEntry]:
         """Retrieve memories for an NPC, optionally filtered by query."""
         memories: list[MemoryEntry] = []
@@ -144,7 +146,13 @@ class MemoryManager:
             ]
 
         memories.sort(key=lambda m: m.current_strength, reverse=True)
-        return memories[:limit]
+        result = memories[:limit]
+
+        if update_access:
+            for memory in result:
+                self.access_memory(memory.memory_id)
+
+        return result
 
     def get_working_memory(self, npc_id: UUID) -> list[MemoryEntry]:
         """Get all memories in L1 working memory for an NPC."""
@@ -233,14 +241,49 @@ class MemoryManager:
 
     def consolidate_memories(self, npc_id: UUID) -> int:
         """Promote/demote memories between levels. Returns count of changes."""
+        self._update_all_strengths(npc_id)
+        
         changes = 0
-
         changes += self._promote_l1_to_l2(npc_id)
         changes += self._promote_l2_to_l3(npc_id)
         changes += self._promote_l3_to_l4(npc_id)
         changes += self._demote_memories(npc_id)
 
         return changes
+
+    def _update_all_strengths(self, npc_id: UUID) -> None:
+        """Update current_strength for all memories of an NPC."""
+        now = datetime.now(timezone.utc)
+        
+        for level_dict in [
+            self._l1_working.get(npc_id, {}),
+            self._l2_short_term.get(npc_id, {}),
+            self._l3_long_term.get(npc_id, {}),
+            self._l4_semantic.get(npc_id, {}),
+        ]:
+            for memory_id, memory in list(level_dict.items()):
+                new_strength = self._calculate_decay(memory, now)
+                updated = MemoryEntry(
+                    memory_id=memory.memory_id,
+                    npc_id=memory.npc_id,
+                    content=memory.content,
+                    timestamp=memory.timestamp,
+                    last_accessed=memory.last_accessed,
+                    importance=memory.importance,
+                    emotion=memory.emotion,
+                    memory_type=memory.memory_type,
+                    memory_level=memory.memory_level,
+                    decay_rate=memory.decay_rate,
+                    current_strength=new_strength,
+                    access_count=memory.access_count,
+                    entities=memory.entities,
+                    location=memory.location,
+                    source_event=memory.source_event,
+                    consolidation_count=memory.consolidation_count,
+                    embedding=memory.embedding,
+                )
+                level_dict[memory_id] = updated
+                self._all_memories[memory_id] = updated
 
     def forget_memory(self, memory_id: UUID) -> bool:
         """Remove a specific memory. Returns True if successful."""
@@ -373,11 +416,14 @@ class MemoryManager:
 
         promoted = 0
         to_promote: list[UUID] = []
+        now = datetime.now(timezone.utc)
 
         for memory_id, memory in self._l1_working[npc_id].items():
-            if memory.importance > self._config.t_promote_l1_l2:
-                to_promote.append(memory_id)
-            elif memory.access_count > self._config.a_min_l1_l2:
+            current_strength = self._calculate_decay(memory, now)
+            if (
+                current_strength > self._config.t_promote_l1_l2
+                and memory.access_count >= self._config.a_min_l1_l2
+            ):
                 to_promote.append(memory_id)
 
         for mid in to_promote:
@@ -415,11 +461,13 @@ class MemoryManager:
 
         promoted = 0
         to_promote: list[UUID] = []
+        now = datetime.now(timezone.utc)
 
         for memory_id, memory in self._l2_short_term[npc_id].items():
+            current_strength = self._calculate_decay(memory, now)
             if (
-                memory.importance > self._config.t_promote_l2_l3
-                and memory.access_count > self._config.a_min_l2_l3
+                current_strength > self._config.t_promote_l2_l3
+                and memory.access_count >= self._config.a_min_l2_l3
             ):
                 to_promote.append(memory_id)
 
@@ -458,10 +506,12 @@ class MemoryManager:
 
         promoted = 0
         to_promote: list[UUID] = []
+        now = datetime.now(timezone.utc)
 
         for memory_id, memory in self._l3_long_term[npc_id].items():
+            current_strength = self._calculate_decay(memory, now)
             if (
-                memory.importance > 0.8
+                current_strength > 0.8
                 and memory.consolidation_count >= self._config.a_min_l3_l4
             ):
                 to_promote.append(memory_id)
@@ -570,16 +620,19 @@ class MemoryManager:
                 return
 
     def _persist_to_vectordb(self, memory: MemoryEntry) -> None:
-        """Persist memory to ChromaDB for L3/L4 levels."""
+        """Persist memory to ChromaDB for L2/L3/L4 levels."""
         if not self._vector_store:
             return
 
-        metadata = {
+        metadata: dict[str, Any] = {
             "npc_id": str(memory.npc_id),
             "memory_type": memory.memory_type.value,
             "memory_level": memory.memory_level.value,
             "importance": memory.importance,
             "timestamp": memory.timestamp.isoformat(),
+            "access_count": memory.access_count,
+            "current_strength": memory.current_strength,
+            "emotion": memory.emotion or 0.0,
         }
 
         self._vector_store.add_document(
@@ -588,3 +641,70 @@ class MemoryManager:
             metadata=metadata,
             id=str(memory.memory_id),
         )
+
+    def _load_from_vectordb(self) -> None:
+        """Load L2/L3/L4 memories from ChromaDB on startup."""
+        if not self._vector_store:
+            return
+
+        try:
+            results = self._vector_store.query(
+                collection="npc_memories",
+                query_text="",
+                n_results=10000,
+            )
+
+            for doc in results:
+                if not doc.get("id") or not doc.get("document"):
+                    continue
+
+                metadata = doc.get("metadata", {})
+                npc_id_str = metadata.get("npc_id")
+                if not npc_id_str:
+                    continue
+
+                try:
+                    npc_id = UUID(npc_id_str)
+                    memory_id = UUID(doc["id"])
+                    memory_level_str = metadata.get("memory_level", "short_term")
+                    memory_level = MemoryLevel(memory_level_str)
+                except (ValueError, KeyError):
+                    continue
+
+                memory = MemoryEntry(
+                    memory_id=memory_id,
+                    npc_id=npc_id,
+                    content=doc["document"],
+                    timestamp=datetime.fromisoformat(metadata.get("timestamp", "2024-01-01T00:00:00Z").replace("Z", "+00:00")),
+                    last_accessed=datetime.now(timezone.utc),
+                    importance=float(metadata.get("importance", 0.5)),
+                    emotion=float(metadata.get("emotion", 0.0)) if metadata.get("emotion") else None,
+                    memory_type=MemoryType(metadata.get("memory_type", "event")),
+                    memory_level=memory_level,
+                    decay_rate=self._get_decay_rate(memory_level),
+                    current_strength=float(metadata.get("current_strength", 0.5)),
+                    access_count=int(metadata.get("access_count", 0)),
+                    entities=[],
+                    location=None,
+                    source_event=None,
+                    consolidation_count=0,
+                    embedding=None,
+                )
+
+                if npc_id not in self._l2_short_term:
+                    self._l2_short_term[npc_id] = {}
+                if npc_id not in self._l3_long_term:
+                    self._l3_long_term[npc_id] = {}
+                if npc_id not in self._l4_semantic:
+                    self._l4_semantic[npc_id] = {}
+
+                if memory_level == MemoryLevel.SHORT_TERM:
+                    self._l2_short_term[npc_id][memory_id] = memory
+                elif memory_level == MemoryLevel.LONG_TERM:
+                    self._l3_long_term[npc_id][memory_id] = memory
+                elif memory_level == MemoryLevel.SEMANTIC:
+                    self._l4_semantic[npc_id][memory_id] = memory
+
+                self._all_memories[memory_id] = memory
+        except Exception:
+            pass

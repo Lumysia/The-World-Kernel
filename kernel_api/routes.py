@@ -26,7 +26,9 @@ from kernel_api.schemas import (
     HealthStatus,
     ItemCreateRequest,
     ItemResponse,
+    MemoryConsolidateResponse,
     MemoryListResponse,
+    MemoryStatsResponse,
     NPCCreateRequest,
     NPCResponse,
     NPCUpdateRequest,
@@ -391,6 +393,45 @@ async def delete_memory(
     deleted = await service.delete_memory(memory_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Memory not found")
+
+
+@router.post(
+    "/npcs/{npc_id}/memories/consolidate",
+    response_model=MemoryConsolidateResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Consolidate NPC memories",
+)
+async def consolidate_npc_memories(
+    npc_id: UUID,
+    service: MemoryService = Depends(get_memory_service),
+) -> MemoryConsolidateResponse:
+    return await service.consolidate_memories(npc_id)
+
+
+@router.get(
+    "/npcs/{npc_id}/memories/stats",
+    response_model=MemoryStatsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get NPC memory statistics",
+)
+async def get_npc_memory_stats(
+    npc_id: UUID,
+    service: MemoryService = Depends(get_memory_service),
+) -> MemoryStatsResponse:
+    return await service.get_memory_stats(npc_id)
+
+
+@router.post(
+    "/npcs/{npc_id}/memories/decay",
+    status_code=status.HTTP_200_OK,
+    summary="Apply memory decay for NPC",
+)
+async def decay_npc_memories(
+    npc_id: UUID,
+    service: MemoryService = Depends(get_memory_service),
+) -> dict[str, int]:
+    forgotten_count = await service.decay_memories(npc_id)
+    return {"forgotten_count": forgotten_count}
 
 
 @router.post(

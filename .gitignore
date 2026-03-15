@@ -213,5 +213,5 @@ Thumbs.db
 # Models
 *.gguf
 
-# Database
-*.sqlite3
+# Project-specific
+/data/

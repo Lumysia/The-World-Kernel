@@ -65,6 +65,7 @@ COLLECTIONS = [
     "dialogue_history",
     "quest_knowledge",
     "semantic_objects",
+    "npc_profiles",
 ]
 
 _embedding_config = load_embedding_config()

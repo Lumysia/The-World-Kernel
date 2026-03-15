@@ -501,14 +501,6 @@ class DialogueService:
 
 
 @lru_cache(maxsize=1)
-def _get_memory_manager() -> MemoryManager:
-    """Singleton MemoryManager instance."""
-    from kernel_genesis import VectorStore
-
-    return MemoryManager(vector_store=VectorStore())
-
-
-@lru_cache(maxsize=1)
 def _get_persona_loader() -> PersonaLoader:
     """Singleton PersonaLoader instance."""
     from kernel_agents.persona import PersonaLoader
@@ -545,11 +537,11 @@ def get_dialogue_service() -> DialogueService:
     """Dependency injection provider for DialogueService."""
     from kernel_genesis import LLMEngine, VectorStore
 
-    from kernel_api.services_support import get_npc_service
+    from kernel_api.services_support import get_memory_manager, get_npc_service
 
     llm_engine = LLMEngine()
     vector_store = VectorStore()
-    memory_manager = _get_memory_manager()
+    memory_manager = get_memory_manager()
     persona_loader = _get_persona_loader()
     goal_planner = _get_goal_planner()
     coherence_evaluator = _get_coherence_evaluator()
