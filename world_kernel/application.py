@@ -9,21 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from time import perf_counter
+from typing import cast
 from uuid import uuid4
 
-from world_kernel.constants import DEFAULT_MEMORY_LIMIT
-from world_kernel.constants import DEFAULT_CHRONICLE_LIMIT
+from world_kernel.application_context import build_working_context
+from world_kernel.application_context import collect_related_entity_ids
 from world_kernel.constants import DEFAULT_MEMORY_SALIENCE
 from world_kernel.constants import ERROR_INTERNAL_ERROR
 from world_kernel.constants import INFERENCE_MODE_NOT_STARTED
 from world_kernel.constants import CHRONICLE_RECORD_TYPE_WORLD_EVENT
-from world_kernel.constants import CONTEXT_REASON_ENTITY_MATCH
-from world_kernel.constants import CONTEXT_REASON_INTENT_MATCH
-from world_kernel.constants import CONTEXT_REASON_RECENCY_FALLBACK
-from world_kernel.constants import CONTEXT_REASON_SCENE_MATCH
-from world_kernel.constants import CONTEXT_SCORE_ENTITY_MATCH
-from world_kernel.constants import CONTEXT_SCORE_INTENT_MATCH
-from world_kernel.constants import CONTEXT_SCORE_SCENE_MATCH
 from world_kernel.constants import DEFAULT_CONTEXT_CANDIDATE_LIMIT
 from world_kernel.constants import MEMORY_RECORD_TYPE_EPISODIC
 from world_kernel.constants import NPC_STATE_INTENSITY_MEDIUM
@@ -36,14 +30,18 @@ from world_kernel.constants import NPC_STATE_TRUST_GUARDED
 from world_kernel.constants import NPC_STATE_TRUST_OPEN
 from world_kernel.constants import STATUS_ERROR
 from world_kernel.constants import STATUS_OK
+from world_kernel.constants import WORLD_EVENT_NPC_ID
+from world_kernel.constants import WORLD_STATE_MAX_INCIDENTS
+from world_kernel.constants import WORLD_TENSION_KEYWORDS_CONCERN
+from world_kernel.constants import WORLD_TENSION_KEYWORDS_EASE
+from world_kernel.constants import WORLD_TENSION_KEYWORDS_ESCALATE
+from world_kernel.constants import WORLD_TENSION_MAX
+from world_kernel.constants import WORLD_TENSION_MIN
 from world_kernel.domain import ChronicleRecord
-from world_kernel.domain import ChronicleRetrieval
-from world_kernel.domain import ContextRecordSelection
 from world_kernel.domain import ErrorPayload
 from world_kernel.domain import InteractionRequest
 from world_kernel.domain import InteractionTrace
 from world_kernel.domain import MemoryRecord
-from world_kernel.domain import MemoryRetrieval
 from world_kernel.domain import NPCEmotionalPosture
 from world_kernel.domain import NPCGoal
 from world_kernel.domain import NPCObligation
@@ -54,11 +52,16 @@ from world_kernel.domain import NPCValue
 from world_kernel.domain import PolicyCheckResult
 from world_kernel.domain import ResponseEnvelope
 from world_kernel.domain import WorkingContext
+from world_kernel.domain import WorldEventEnvelope
+from world_kernel.domain import WorldEventRequest
+from world_kernel.domain import WorldIncident
+from world_kernel.domain import WorldState
 from world_kernel.inference import DeterministicStubInference
 from world_kernel.persistence import FileKernelStore
 from world_kernel.validation import ValidationError
 from world_kernel.validation import validate_request
 from world_kernel.validation import validate_response
+from world_kernel.validation import validate_world_event
 
 
 @dataclass
@@ -79,14 +82,23 @@ class InteractionService:
                 request.addressed_npc_id, DEFAULT_CONTEXT_CANDIDATE_LIMIT
             )
             npc_state = self._build_npc_state(request)
-            working_context = self._build_working_context(
-                request, memory_retrieval, chronicle_retrieval, npc_state
+            world_state = self.store.load_world_state()
+            working_context = cast(
+                WorkingContext,
+                build_working_context(
+                    request,
+                    memory_retrieval,
+                    chronicle_retrieval,
+                    npc_state,
+                    world_state,
+                ),
             )
             profile = self._build_profile(request)
             inference_result = self.inference_adapter.generate(
                 request=request,
                 profile=profile,
                 npc_state=working_context.npc_state,
+                world_state=working_context.world_state,
                 memory_summaries=working_context.memory.summaries,
                 chronicle_summaries=working_context.chronicle.summaries,
             )
@@ -157,6 +169,22 @@ class InteractionService:
                 ),
                 trace=trace,
             )
+
+    def ingest_world_event(self, request: WorldEventRequest) -> WorldEventEnvelope:
+        validate_world_event(request)
+        chronicle_records = self._build_world_event_chronicles(request)
+        persisted_chronicle_ids: list[str] = []
+        for chronicle_record in chronicle_records:
+            self.store.save_chronicle(chronicle_record)
+            persisted_chronicle_ids.append(chronicle_record.chronicle_id)
+        world_state = _evolve_world_state(self.store.load_world_state(), request)
+        self.store.save_world_state(world_state)
+        return WorldEventEnvelope(
+            event_id=request.event_id,
+            status=STATUS_OK,
+            persisted_chronicle_ids=tuple(persisted_chronicle_ids),
+            world_state=world_state,
+        )
 
     def _build_profile(self, request: InteractionRequest) -> NPCProfile:
         npc_entity = request.world_snapshot.find_entity(request.addressed_npc_id)
@@ -245,7 +273,9 @@ class InteractionService:
             record_type=MEMORY_RECORD_TYPE_EPISODIC,
             context=MemoryRecord.Context(
                 scene_id=request.scene_id,
-                related_entity_ids=_collect_related_entity_ids(request),
+                related_entity_ids=cast(
+                    tuple[str, ...], collect_related_entity_ids(request)
+                ),
                 player_intent_tags=request.player_action.player_intent_tags,
             ),
             metadata=MemoryRecord.Metadata(
@@ -274,40 +304,6 @@ class InteractionService:
             working_context=working_context,
         )
 
-    def _build_working_context(
-        self,
-        request: InteractionRequest,
-        memory_retrieval: MemoryRetrieval,
-        chronicle_retrieval: ChronicleRetrieval,
-        npc_state: NPCState,
-    ) -> WorkingContext:
-        selected_memory = _select_memory_records(request, memory_retrieval.records)
-        selected_chronicle = _select_chronicle_records(request, chronicle_retrieval.records)
-        return WorkingContext(
-            scene_id=request.scene_id,
-            player_intent_tags=request.player_action.player_intent_tags,
-            related_entity_ids=_collect_related_entity_ids(request),
-            memory=MemoryRetrieval(
-                npc_id=memory_retrieval.npc_id,
-                records=tuple(item[0] for item in selected_memory[:DEFAULT_MEMORY_LIMIT]),
-                ordering=memory_retrieval.ordering,
-            ),
-            chronicle=ChronicleRetrieval(
-                npc_id=chronicle_retrieval.npc_id,
-                records=tuple(
-                    item[0] for item in selected_chronicle[:DEFAULT_CHRONICLE_LIMIT]
-                ),
-                ordering=chronicle_retrieval.ordering,
-            ),
-            npc_state=npc_state,
-            selected_memory=tuple(
-                item[1] for item in selected_memory[:DEFAULT_MEMORY_LIMIT]
-            ),
-            selected_chronicle=tuple(
-                item[1] for item in selected_chronicle[:DEFAULT_CHRONICLE_LIMIT]
-            ),
-        )
-
     def _build_chronicle_record(self, request: InteractionRequest) -> ChronicleRecord:
         return ChronicleRecord(
             chronicle_id=str(uuid4()),
@@ -317,13 +313,39 @@ class InteractionService:
             record_type=CHRONICLE_RECORD_TYPE_WORLD_EVENT,
             context=ChronicleRecord.Context(
                 scene_id=request.scene_id,
-                related_entity_ids=_collect_related_entity_ids(request),
+                related_entity_ids=cast(
+                    tuple[str, ...], collect_related_entity_ids(request)
+                ),
                 request_id=request.request_id,
             ),
             metadata=ChronicleRecord.Metadata(
                 evidence_refs=_build_memory_evidence_refs(request),
                 keywords=_build_memory_keywords(request),
             ),
+        )
+
+    def _build_world_event_chronicles(
+        self, request: WorldEventRequest
+    ) -> tuple[ChronicleRecord, ...]:
+        npc_ids = request.observed_npc_ids or (WORLD_EVENT_NPC_ID,)
+        return tuple(
+            ChronicleRecord(
+                chronicle_id=f"{request.event_id}-{index}",
+                npc_id=npc_id,
+                summary=request.summary,
+                occurred_at=request.timestamp,
+                record_type=CHRONICLE_RECORD_TYPE_WORLD_EVENT,
+                context=ChronicleRecord.Context(
+                    scene_id=request.scene_id,
+                    related_entity_ids=request.related_entity_ids,
+                    request_id=request.event_id,
+                ),
+                metadata=ChronicleRecord.Metadata(
+                    evidence_refs=request.evidence_refs,
+                    keywords=request.keywords,
+                ),
+            )
+            for index, npc_id in enumerate(npc_ids, start=1)
         )
 
 
@@ -334,17 +356,6 @@ def _utc_now() -> str:
         .isoformat()
         .replace("+00:00", "Z")
     )
-
-
-def _collect_related_entity_ids(request: InteractionRequest) -> tuple[str, ...]:
-    ordered_entity_ids: list[str] = []
-    for entity_id in (
-        request.addressed_npc_id,
-        request.player_action.target_entity_id,
-    ):
-        if entity_id and entity_id not in ordered_entity_ids:
-            ordered_entity_ids.append(entity_id)
-    return tuple(ordered_entity_ids)
 
 
 def _build_memory_evidence_refs(request: InteractionRequest) -> tuple[str, ...]:
@@ -419,87 +430,51 @@ def _build_emotional_posture(request: InteractionRequest) -> NPCEmotionalPosture
     )
 
 
-def _select_memory_records(
-    request: InteractionRequest, records: tuple[MemoryRecord, ...]
-) -> list[tuple[MemoryRecord, ContextRecordSelection]]:
-    scored_records = [
-        (record, _build_memory_selection(request, record)) for record in records
-    ]
-    scored_records.sort(key=lambda item: item[0].memory_id)
-    scored_records.sort(key=lambda item: item[0].created_at, reverse=True)
-    scored_records.sort(key=lambda item: item[1].score, reverse=True)
-    return scored_records
-
-
-def _select_chronicle_records(
-    request: InteractionRequest, records: tuple[ChronicleRecord, ...]
-) -> list[tuple[ChronicleRecord, ContextRecordSelection]]:
-    scored_records = [
-        (record, _build_chronicle_selection(request, record)) for record in records
-    ]
-    scored_records.sort(key=lambda item: item[0].chronicle_id)
-    scored_records.sort(key=lambda item: item[0].occurred_at, reverse=True)
-    scored_records.sort(key=lambda item: item[1].score, reverse=True)
-    return scored_records
-
-
-def _build_memory_selection(
-    request: InteractionRequest, record: MemoryRecord
-) -> ContextRecordSelection:
-    score, reasons = _score_context_match(
+def _evolve_world_state(
+    prior_world_state: WorldState, request: WorldEventRequest
+) -> WorldState:
+    incident = WorldIncident(
+        summary=request.summary,
+        occurred_at=request.timestamp,
         scene_id=request.scene_id,
-        related_entity_ids=_collect_related_entity_ids(request),
-        player_intent_tags=request.player_action.player_intent_tags,
-        record_scene_id=record.context.scene_id,
-        record_related_entity_ids=record.context.related_entity_ids,
-        record_intent_tags=record.context.player_intent_tags,
+        related_entity_ids=request.related_entity_ids,
+        keywords=request.keywords,
     )
-    return ContextRecordSelection(
-        record_id=record.memory_id,
-        record_type=record.record_type,
-        score=score,
-        reasons=reasons,
+    incidents = _merge_recent_incidents(prior_world_state.recent_incidents, incident)
+    next_tension = _clamp_world_tension(
+        prior_world_state.tension + _world_tension_delta(request)
     )
-
-
-def _build_chronicle_selection(
-    request: InteractionRequest, record: ChronicleRecord
-) -> ContextRecordSelection:
-    score, reasons = _score_context_match(
-        scene_id=request.scene_id,
-        related_entity_ids=_collect_related_entity_ids(request),
-        player_intent_tags=request.player_action.player_intent_tags,
-        record_scene_id=record.context.scene_id,
-        record_related_entity_ids=record.context.related_entity_ids,
-        record_intent_tags=record.metadata.keywords,
-    )
-    return ContextRecordSelection(
-        record_id=record.chronicle_id,
-        record_type=record.record_type,
-        score=score,
-        reasons=reasons,
+    return WorldState(
+        updated_at=request.timestamp,
+        last_event_at=request.timestamp,
+        tension=next_tension,
+        recent_incidents=incidents,
     )
 
 
-def _score_context_match(
-    scene_id: str,
-    related_entity_ids: tuple[str, ...],
-    player_intent_tags: tuple[str, ...],
-    record_scene_id: str,
-    record_related_entity_ids: tuple[str, ...],
-    record_intent_tags: tuple[str, ...],
-) -> tuple[int, tuple[str, ...]]:
-    score = 0
-    reasons: list[str] = []
-    if scene_id and scene_id == record_scene_id:
-        score += CONTEXT_SCORE_SCENE_MATCH
-        reasons.append(CONTEXT_REASON_SCENE_MATCH)
-    if set(related_entity_ids).intersection(record_related_entity_ids):
-        score += CONTEXT_SCORE_ENTITY_MATCH
-        reasons.append(CONTEXT_REASON_ENTITY_MATCH)
-    if set(player_intent_tags).intersection(record_intent_tags):
-        score += CONTEXT_SCORE_INTENT_MATCH
-        reasons.append(CONTEXT_REASON_INTENT_MATCH)
-    if not reasons:
-        reasons.append(CONTEXT_REASON_RECENCY_FALLBACK)
-    return score, tuple(reasons)
+def _merge_recent_incidents(
+    existing_incidents: tuple[WorldIncident, ...], new_incident: WorldIncident
+) -> tuple[WorldIncident, ...]:
+    ordered: list[WorldIncident] = [new_incident]
+    for incident in existing_incidents:
+        if incident.summary == new_incident.summary:
+            continue
+        ordered.append(incident)
+    return tuple(ordered[:WORLD_STATE_MAX_INCIDENTS])
+
+
+def _world_tension_delta(request: WorldEventRequest) -> int:
+    keyword_set = {keyword.lower() for keyword in request.keywords}
+    summary_tokens = {token.lower() for token in request.summary.replace("-", " ").split()}
+    signal_words = keyword_set.union(summary_tokens)
+    if signal_words.intersection(WORLD_TENSION_KEYWORDS_ESCALATE):
+        return 2
+    if signal_words.intersection(WORLD_TENSION_KEYWORDS_CONCERN):
+        return 1
+    if signal_words.intersection(WORLD_TENSION_KEYWORDS_EASE):
+        return -1
+    return 0
+
+
+def _clamp_world_tension(value: int) -> int:
+    return max(WORLD_TENSION_MIN, min(WORLD_TENSION_MAX, value))

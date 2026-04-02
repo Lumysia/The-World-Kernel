@@ -1,6 +1,7 @@
 import unittest
 
 from world_kernel.contracts import parse_interaction_request
+from world_kernel.contracts import parse_world_event_request
 
 
 class ContractsTestCase(unittest.TestCase):
@@ -45,6 +46,24 @@ class ContractsTestCase(unittest.TestCase):
         self.assertEqual(request.world_snapshot.entities[0].display_name, "Mira")
         self.assertEqual(request.world_bible.entries[0].title, "Forge Rules")
         self.assertTrue(request.options.strict_grounding)
+
+    def test_parse_world_event_request_builds_typed_request(self) -> None:
+        payload = {
+            "event_id": "event-1",
+            "timestamp": "2026-04-01T19:20:00Z",
+            "scene_id": "forge",
+            "summary": "A forge fire caused smoke in the market lane",
+            "authority": "engine",
+            "event_kind": "observation",
+            "related_entity_ids": ["npc.blacksmith.mira", "forge.1"],
+            "observed_npc_ids": ["npc.blacksmith.mira"],
+            "keywords": ["fire", "smoke"],
+            "evidence_refs": ["simulation.tick.120"],
+        }
+        request = parse_world_event_request(payload)
+        self.assertEqual(request.event_id, "event-1")
+        self.assertEqual(request.observed_npc_ids, ("npc.blacksmith.mira",))
+        self.assertEqual(request.keywords, ("fire", "smoke"))
 
 
 if __name__ == "__main__":

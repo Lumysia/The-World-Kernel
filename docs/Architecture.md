@@ -9,8 +9,9 @@ The core runtime path is:
 1. caller submits a transport-neutral payload
 2. contracts layer parses it into typed objects
 3. application service orchestrates inference and policy checks
-4. persistence stores traces and short memory
-5. caller receives a serializable response envelope
+4. application assembles a deterministic working context from scene, entity, intent, memory, chronicle, and NPC state inputs
+5. persistence stores traces, short memory, chronicle records, and lean NPC state
+6. caller receives a serializable response envelope
 
 ## Module responsibilities
 
@@ -49,9 +50,14 @@ Current persistence is local and file-backed through [`FileKernelStore`](../worl
 
 - request and response traces
 - compact NPC memory records
+- kernel-owned chronicle world-event records
+- kernel-owned NPC reasoning state for inspectable fallback behavior
+- deterministic working-context selections embedded in traces for inspection
 - evaluation-supporting metadata
 
-This keeps the MVP inspectable, offline-friendly, and easy to demonstrate.
+This keeps the MVP inspectable, offline-friendly, and easy to demonstrate. NPC
+state remains interpretive support state rather than authoritative live world
+mutation state.
 
 ## Optional but secondary fields
 

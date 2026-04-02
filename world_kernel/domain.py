@@ -22,6 +22,9 @@ from world_kernel.constants import NPC_STATE_INTENSITY_LOW
 from world_kernel.constants import NPC_STATE_MOOD_STEADY
 from world_kernel.constants import NPC_STATE_RELATIONSHIP_STANCE_NEUTRAL
 from world_kernel.constants import NPC_STATE_TRUST_UNKNOWN
+from world_kernel.constants import WORLD_EVENT_AUTHORITY_ENGINE
+from world_kernel.constants import WORLD_EVENT_KIND_OBSERVATION
+from world_kernel.constants import WORLD_TENSION_MIN
 
 
 @dataclass(frozen=True)
@@ -153,6 +156,34 @@ class InteractionRequest:
             "world_bible": self.world_bible.to_dict(),
             "recent_history": [turn.to_dict() for turn in self.recent_history],
             "kernel_options": self.options.to_dict(),
+        }
+
+
+@dataclass(frozen=True)
+class WorldEventRequest:
+    event_id: str
+    timestamp: str
+    scene_id: str
+    summary: str
+    authority: str = WORLD_EVENT_AUTHORITY_ENGINE
+    event_kind: str = WORLD_EVENT_KIND_OBSERVATION
+    related_entity_ids: tuple[str, ...] = ()
+    observed_npc_ids: tuple[str, ...] = ()
+    keywords: tuple[str, ...] = ()
+    evidence_refs: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "event_id": self.event_id,
+            "timestamp": self.timestamp,
+            "scene_id": self.scene_id,
+            "summary": self.summary,
+            "authority": self.authority,
+            "event_kind": self.event_kind,
+            "related_entity_ids": list(self.related_entity_ids),
+            "observed_npc_ids": list(self.observed_npc_ids),
+            "keywords": list(self.keywords),
+            "evidence_refs": list(self.evidence_refs),
         }
 
 
@@ -393,6 +424,51 @@ class ChronicleRetrieval:
 
 
 @dataclass(frozen=True)
+class WorldIncident:
+    summary: str
+    occurred_at: str
+    scene_id: str
+    related_entity_ids: tuple[str, ...] = ()
+    keywords: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "summary": self.summary,
+            "occurred_at": self.occurred_at,
+            "scene_id": self.scene_id,
+            "related_entity_ids": list(self.related_entity_ids),
+            "keywords": list(self.keywords),
+        }
+
+
+@dataclass(frozen=True)
+class WorldState:
+    updated_at: str = ""
+    last_event_at: str = ""
+    tension: int = WORLD_TENSION_MIN
+    recent_incidents: tuple[WorldIncident, ...] = ()
+
+    @property
+    def continuity_summaries(self) -> tuple[str, ...]:
+        summaries: list[str] = []
+        if self.last_event_at:
+            summaries.append(f"World tension is {self.tension} after recent engine events")
+        summaries.extend(incident.summary for incident in self.recent_incidents)
+        return tuple(summaries)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "updated_at": self.updated_at,
+            "last_event_at": self.last_event_at,
+            "tension": self.tension,
+            "continuity_summaries": list(self.continuity_summaries),
+            "recent_incidents": [
+                incident.to_dict() for incident in self.recent_incidents
+            ],
+        }
+
+
+@dataclass(frozen=True)
 class SceneTriple:
     subject: str
     relation: str
@@ -477,6 +553,7 @@ class WorkingContext:
     memory: MemoryRetrieval
     chronicle: ChronicleRetrieval
     npc_state: NPCState
+    world_state: WorldState = field(default_factory=WorldState)
     selected_memory: tuple[ContextRecordSelection, ...] = ()
     selected_chronicle: tuple[ContextRecordSelection, ...] = ()
 
@@ -488,10 +565,27 @@ class WorkingContext:
             "memory": self.memory.to_dict(),
             "chronicle": self.chronicle.to_dict(),
             "npc_state": self.npc_state.to_dict(),
+            "world_state": self.world_state.to_dict(),
             "selected_memory": [item.to_dict() for item in self.selected_memory],
             "selected_chronicle": [item.to_dict() for item in self.selected_chronicle],
         }
         return payload
+
+
+@dataclass(frozen=True)
+class WorldEventEnvelope:
+    event_id: str
+    status: str
+    persisted_chronicle_ids: tuple[str, ...]
+    world_state: WorldState
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "event_id": self.event_id,
+            "status": self.status,
+            "persisted_chronicle_ids": list(self.persisted_chronicle_ids),
+            "world_state": self.world_state.to_dict(),
+        }
 
 
 @dataclass(frozen=True)

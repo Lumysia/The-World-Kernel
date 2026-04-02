@@ -21,10 +21,13 @@ from world_kernel.constants import POLICY_CHECK_GROUNDING_PRESENT
 from world_kernel.constants import POLICY_CHECK_NO_AUTHORITATIVE_WORLD_MUTATION
 from world_kernel.constants import POLICY_CHECK_NPC_TARGET_VALID
 from world_kernel.constants import SUPPORTED_ACTION_TYPES
+from world_kernel.constants import WORLD_EVENT_AUTHORITY_ENGINE
+from world_kernel.constants import WORLD_EVENT_SUPPORTED_KINDS
 from world_kernel.constants import WORLD_BIBLE_MAX_ENTRIES
 from world_kernel.domain import InteractionRequest
 from world_kernel.domain import InteractionResponseCandidate
 from world_kernel.domain import PolicyCheckResult
+from world_kernel.domain import WorldEventRequest
 
 
 class ValidationError(Exception):
@@ -124,6 +127,26 @@ def validate_response(
             detail="Output does not claim authoritative mutation",
         ),
     ]
+
+
+def validate_world_event(request: WorldEventRequest) -> None:
+    _require_non_empty(request.event_id, "event_id")
+    _require_non_empty(request.timestamp, "timestamp")
+    _require_non_empty(request.scene_id, "scene_id")
+    _require_non_empty(request.summary, "summary")
+    _validate_timestamp(request.timestamp)
+    if request.authority != WORLD_EVENT_AUTHORITY_ENGINE:
+        raise ValidationError(
+            code="INVALID_REQUEST",
+            message="world events must remain engine-authored",
+            details={"authority": request.authority},
+        )
+    if request.event_kind not in WORLD_EVENT_SUPPORTED_KINDS:
+        raise ValidationError(
+            code="INVALID_REQUEST",
+            message="world event kind is unsupported",
+            details={"event_kind": request.event_kind},
+        )
 
 
 def _require_non_empty(value: str, field_name: str) -> None:

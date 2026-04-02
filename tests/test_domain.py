@@ -16,6 +16,9 @@ from world_kernel.domain import NPCValue
 from world_kernel.domain import PlayerAction
 from world_kernel.domain import SceneExtraction
 from world_kernel.domain import SceneTriple
+from world_kernel.domain import WorldEventRequest
+from world_kernel.domain import WorldIncident
+from world_kernel.domain import WorldState
 from world_kernel.domain import WorldBible
 from world_kernel.domain import WorldBibleEntry
 from world_kernel.domain import WorldEntity
@@ -201,6 +204,43 @@ class DomainTestCase(unittest.TestCase):
         relationship = npc_state.relationship_for("player")
         assert relationship is not None
         self.assertEqual(relationship.trust, "open")
+
+    def test_world_event_request_serializes_transport_neutral_shape(self) -> None:
+        request = WorldEventRequest(
+            event_id="event-1",
+            timestamp="2026-04-01T19:20:00Z",
+            scene_id="forge",
+            summary="A forge fire caused smoke in the market lane",
+            related_entity_ids=("npc.1", "forge.1"),
+            observed_npc_ids=("npc.1",),
+            keywords=("fire", "smoke"),
+            evidence_refs=("simulation.tick.120",),
+        )
+        serialized = request.to_dict()
+        self.assertEqual(serialized["event_id"], "event-1")
+        self.assertEqual(serialized["observed_npc_ids"], ["npc.1"])
+
+    def test_world_state_serializes_continuity_summary(self) -> None:
+        world_state = WorldState(
+            updated_at="2026-04-01T19:20:00Z",
+            last_event_at="2026-04-01T19:20:00Z",
+            tension=2,
+            recent_incidents=(
+                WorldIncident(
+                    summary="A forge fire caused smoke in the market lane",
+                    occurred_at="2026-04-01T19:20:00Z",
+                    scene_id="forge",
+                    related_entity_ids=("npc.1",),
+                    keywords=("fire",),
+                ),
+            ),
+        )
+        serialized = world_state.to_dict()
+        self.assertEqual(serialized["tension"], 2)
+        self.assertIn(
+            "World tension is 2 after recent engine events",
+            serialized["continuity_summaries"],
+        )
 
 
 if __name__ == "__main__":

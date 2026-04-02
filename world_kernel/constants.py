@@ -97,7 +97,56 @@ TRACE_DIRECTORY_NAME = "traces"
 MEMORY_DIRECTORY_NAME = "memory"
 CHRONICLE_DIRECTORY_NAME = "chronicle"
 NPC_STATE_DIRECTORY_NAME = "npc_state"
+WORLD_STATE_DIRECTORY_NAME = "world_state"
+WORLD_STATE_FILE_NAME = "world.json"
 TRACE_FILE_EXTENSION = ".json"
+
+WORLD_EVENT_NPC_ID = "world"
+WORLD_EVENT_AUTHORITY_ENGINE = "engine"
+WORLD_EVENT_KIND_FACT = "fact"
+WORLD_EVENT_KIND_OBSERVATION = "observation"
+WORLD_EVENT_SUPPORTED_KINDS = {
+    WORLD_EVENT_KIND_FACT,
+    WORLD_EVENT_KIND_OBSERVATION,
+}
+
+WORLD_STATE_MAX_INCIDENTS = 5
+WORLD_TENSION_MIN = 0
+WORLD_TENSION_MAX = 5
+WORLD_TENSION_KEYWORDS_ESCALATE = {
+    "attack",
+    "breach",
+    "collapse",
+    "conflict",
+    "crisis",
+    "damage",
+    "danger",
+    "fire",
+    "raid",
+    "riot",
+    "shortage",
+    "threat",
+}
+WORLD_TENSION_KEYWORDS_CONCERN = {
+    "delay",
+    "dispute",
+    "injury",
+    "loss",
+    "scarcity",
+    "smoke",
+    "strain",
+    "warning",
+}
+WORLD_TENSION_KEYWORDS_EASE = {
+    "calm",
+    "contained",
+    "recovered",
+    "repair",
+    "resolved",
+    "safe",
+    "secured",
+    "stable",
+}
 
 NPC_STATE_RELATIONSHIP_TARGET_PLAYER = "player"
 NPC_STATE_RELATIONSHIP_STANCE_NEUTRAL = "neutral"

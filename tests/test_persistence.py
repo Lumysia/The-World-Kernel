@@ -9,6 +9,8 @@ from world_kernel.domain import MemoryRecord
 from world_kernel.domain import NPCGoal
 from world_kernel.domain import NPCState
 from world_kernel.domain import PolicyCheckResult
+from world_kernel.domain import WorldIncident
+from world_kernel.domain import WorldState
 from world_kernel.persistence import FileKernelStore
 
 
@@ -204,6 +206,28 @@ class PersistenceTestCase(unittest.TestCase):
             store.save_trace(trace)
             loaded = store.load_traces()
             self.assertEqual(loaded[0].request_id, "req-1")
+
+    def test_store_saves_and_loads_world_state(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = FileKernelStore(Path(temp_dir))
+            world_state = WorldState(
+                updated_at="2026-04-01T19:20:00Z",
+                last_event_at="2026-04-01T19:20:00Z",
+                tension=2,
+                recent_incidents=(
+                    WorldIncident(
+                        summary="A forge fire caused smoke in the market lane",
+                        occurred_at="2026-04-01T19:20:00Z",
+                        scene_id="forge",
+                        related_entity_ids=("npc.1",),
+                        keywords=("fire",),
+                    ),
+                ),
+            )
+            store.save_world_state(world_state)
+            loaded = store.load_world_state()
+            self.assertEqual(loaded.tension, 2)
+            self.assertEqual(loaded.recent_incidents[0].scene_id, "forge")
 
 
 if __name__ == "__main__":

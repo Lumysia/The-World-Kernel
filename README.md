@@ -13,6 +13,7 @@ The project is intentionally small and transport-neutral. It is designed for a g
 Implemented in the current repository:
 
 - transport-neutral request and response contracts
+- reusable adapter boundary through [`WorldKernelAdapter`](world_kernel/api.py:24) and [`create_adapter()`](world_kernel/api.py:49)
 - direct Python integration through [`handle_interaction()`](world_kernel/api.py:26)
 - CLI execution through [`main()`](world_kernel/cli.py:28)
 - deterministic stub-backed inference path
@@ -51,11 +52,14 @@ uv run python -m unittest discover -s tests -v
 
 | Interface | Status | Notes |
 | --- | --- | --- |
+| Reusable adapter object | Implemented | Use [`create_adapter()`](world_kernel/api.py:49) and call [`WorldKernelAdapter.respond()`](world_kernel/api.py:27) or [`WorldKernelAdapter.ingest_event()`](world_kernel/api.py:31) |
 | Direct Python call | Implemented | Use [`handle_interaction()`](world_kernel/api.py:26) with a dictionary payload |
 | CLI | Implemented | Use [`world_kernel/cli.py`](world_kernel/cli.py) or [`main.py`](main.py) |
 | HTTP endpoint | Not shipped | The contracts can be wrapped by HTTP later, but this repo does not currently expose a server |
 
 The current API surface is therefore contract-first and transport-neutral, with direct-call and CLI entry points only.
+
+For external engine or mod integrations, prefer the reusable adapter object so engine-specific mapping stays outside the core backend.
 
 ## Essential docs
 

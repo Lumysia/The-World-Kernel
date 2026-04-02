@@ -28,6 +28,7 @@ from world_kernel.domain import NPCState
 from world_kernel.domain import SceneExtraction
 from world_kernel.domain import SceneTriple
 from world_kernel.domain import SuggestedEffect
+from world_kernel.domain import WorldState
 
 
 @dataclass(frozen=True)
@@ -42,14 +43,20 @@ class DeterministicStubInference:
         request: InteractionRequest,
         profile: NPCProfile,
         npc_state: NPCState,
-        memory_summaries: tuple[str, ...],
-        chronicle_summaries: tuple[str, ...],
+        world_state: WorldState | tuple[str, ...] = WorldState(),
+        memory_summaries: tuple[str, ...] = (),
+        chronicle_summaries: tuple[str, ...] = (),
     ) -> InferenceResult:
-        grounding_refs = _select_grounding_refs(request, profile, npc_state)
+        if not isinstance(world_state, WorldState):
+            chronicle_summaries = memory_summaries
+            memory_summaries = world_state
+            world_state = WorldState()
+        grounding_refs = _select_grounding_refs(request, profile, npc_state, world_state)
         utterance, reaction_intent, consistency_notes = _build_response_parts(
             request=request,
             profile=profile,
             npc_state=npc_state,
+            world_state=world_state,
             memory_summaries=memory_summaries,
             chronicle_summaries=chronicle_summaries,
             grounding_refs=grounding_refs,
@@ -71,7 +78,10 @@ class DeterministicStubInference:
 
 
 def _select_grounding_refs(
-    request: InteractionRequest, profile: NPCProfile, npc_state: NPCState
+    request: InteractionRequest,
+    profile: NPCProfile,
+    npc_state: NPCState,
+    world_state: WorldState,
 ) -> tuple[str, ...]:
     npc_entity = request.world_snapshot.find_entity(request.addressed_npc_id)
     npc_facts = npc_entity.facts if npc_entity is not None else ()
@@ -83,6 +93,8 @@ def _select_grounding_refs(
         selected_refs.append(npc_facts[0])
     if world_bible_facts:
         selected_refs.append(world_bible_facts[0])
+    if world_state.continuity_summaries:
+        selected_refs.append(world_state.continuity_summaries[0])
     if npc_state.obligations:
         selected_refs.append(npc_state.obligations[0].summary)
     if npc_state.values:
@@ -96,6 +108,7 @@ def _build_response_parts(
     request: InteractionRequest,
     profile: NPCProfile,
     npc_state: NPCState,
+    world_state: WorldState,
     memory_summaries: tuple[str, ...],
     chronicle_summaries: tuple[str, ...],
     grounding_refs: tuple[str, ...],
@@ -156,6 +169,8 @@ def _build_response_parts(
         )
     if chronicle_summaries:
         consistency_notes.append("Response considers kernel chronicle continuity")
+    if world_state.recent_incidents:
+        consistency_notes.append("Response considers evolved world continuity")
     return utterance, reaction_intent, tuple(consistency_notes)
 
 

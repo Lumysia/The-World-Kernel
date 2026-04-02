@@ -12,6 +12,7 @@ from world_kernel.domain import DialogueTurn
 from world_kernel.domain import InteractionRequest
 from world_kernel.domain import KernelOptions
 from world_kernel.domain import PlayerAction
+from world_kernel.domain import WorldEventRequest
 from world_kernel.domain import WorldBible
 from world_kernel.domain import WorldBibleEntry
 from world_kernel.domain import WorldEntity
@@ -88,4 +89,25 @@ def parse_interaction_request(payload: dict[str, Any]) -> InteractionRequest:
         world_bible=world_bible,
         recent_history=recent_history,
         options=options,
+    )
+
+
+def parse_world_event_request(payload: dict[str, Any]) -> WorldEventRequest:
+    return WorldEventRequest(
+        event_id=str(payload.get("event_id", "")),
+        timestamp=str(payload.get("timestamp", "")),
+        scene_id=str(payload.get("scene_id", "")),
+        summary=str(payload.get("summary", "")),
+        authority=str(payload.get("authority", "engine")),
+        event_kind=str(payload.get("event_kind", "observation")),
+        related_entity_ids=tuple(
+            str(entity_id) for entity_id in payload.get("related_entity_ids", [])
+        ),
+        observed_npc_ids=tuple(
+            str(npc_id) for npc_id in payload.get("observed_npc_ids", [])
+        ),
+        keywords=tuple(str(keyword) for keyword in payload.get("keywords", [])),
+        evidence_refs=tuple(
+            str(evidence_ref) for evidence_ref in payload.get("evidence_refs", [])
+        ),
     )

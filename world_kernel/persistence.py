@@ -24,6 +24,8 @@ from world_kernel.constants import MEMORY_RECORD_TYPE_SUMMARY
 from world_kernel.constants import NPC_STATE_DIRECTORY_NAME
 from world_kernel.constants import TRACE_DIRECTORY_NAME
 from world_kernel.constants import TRACE_FILE_EXTENSION
+from world_kernel.constants import WORLD_STATE_DIRECTORY_NAME
+from world_kernel.constants import WORLD_STATE_FILE_NAME
 from world_kernel.domain import ChronicleRecord
 from world_kernel.domain import ChronicleRetrieval
 from world_kernel.domain import ContextRecordSelection
@@ -38,6 +40,8 @@ from world_kernel.domain import NPCState
 from world_kernel.domain import NPCValue
 from world_kernel.domain import PolicyCheckResult
 from world_kernel.domain import WorkingContext
+from world_kernel.domain import WorldIncident
+from world_kernel.domain import WorldState
 
 
 class FileKernelStore:
@@ -47,10 +51,12 @@ class FileKernelStore:
         self._memory_path = self._base_path / MEMORY_DIRECTORY_NAME
         self._chronicle_path = self._base_path / CHRONICLE_DIRECTORY_NAME
         self._npc_state_path = self._base_path / NPC_STATE_DIRECTORY_NAME
+        self._world_state_path = self._base_path / WORLD_STATE_DIRECTORY_NAME
         self._trace_path.mkdir(parents=True, exist_ok=True)
         self._memory_path.mkdir(parents=True, exist_ok=True)
         self._chronicle_path.mkdir(parents=True, exist_ok=True)
         self._npc_state_path.mkdir(parents=True, exist_ok=True)
+        self._world_state_path.mkdir(parents=True, exist_ok=True)
 
     def save_trace(self, trace: InteractionTrace) -> Path:
         file_path = self._trace_path / f"{trace.request_id}{TRACE_FILE_EXTENSION}"
@@ -86,6 +92,20 @@ class FileKernelStore:
             return NPCState(npc_id=npc_id)
         payload = json.loads(file_path.read_text(encoding="utf-8"))
         return _npc_state_from_payload(payload, npc_id)
+
+    def save_world_state(self, world_state: WorldState) -> Path:
+        file_path = self._world_state_path / WORLD_STATE_FILE_NAME
+        file_path.write_text(
+            json.dumps(world_state.to_dict(), indent=2), encoding="utf-8"
+        )
+        return file_path
+
+    def load_world_state(self) -> WorldState:
+        file_path = self._world_state_path / WORLD_STATE_FILE_NAME
+        if not file_path.exists():
+            return WorldState()
+        payload = json.loads(file_path.read_text(encoding="utf-8"))
+        return _world_state_from_payload(_payload_mapping(payload))
 
     def load_recent_memory(self, npc_id: str, limit: int) -> tuple[MemoryRecord, ...]:
         return tuple(self._load_memory_records_for_npc(npc_id)[:limit])
@@ -394,6 +414,9 @@ def _working_context_from_payload(payload: object) -> WorkingContext | None:
         npc_state=_npc_state_from_payload(
             _payload_mapping_or_empty(payload_dict.get("npc_state")), ""
         ),
+        world_state=_world_state_from_payload(
+            _payload_mapping_or_empty(payload_dict.get("world_state"))
+        ),
         selected_memory=tuple(
             _context_record_selection_from_payload(item)
             for item in _payload_sequence(payload_dict.get("selected_memory"))
@@ -446,6 +469,31 @@ def _context_record_selection_from_payload(payload: object) -> ContextRecordSele
         record_type=str(payload_dict.get("record_type", "")),
         score=_int_value(payload_dict.get("score"), 0),
         reasons=tuple(str(item) for item in _payload_sequence(payload_dict.get("reasons"))),
+    )
+
+
+def _world_state_from_payload(payload: dict[str, object]) -> WorldState:
+    incidents_payload = _payload_sequence(payload.get("recent_incidents"))
+    return WorldState(
+        updated_at=str(payload.get("updated_at", "")),
+        last_event_at=str(payload.get("last_event_at", "")),
+        tension=_int_value(payload.get("tension"), 0),
+        recent_incidents=tuple(
+            _world_incident_from_payload(_payload_mapping_or_empty(item))
+            for item in incidents_payload
+        ),
+    )
+
+
+def _world_incident_from_payload(payload: dict[str, object]) -> WorldIncident:
+    return WorldIncident(
+        summary=str(payload.get("summary", "")),
+        occurred_at=str(payload.get("occurred_at", "")),
+        scene_id=str(payload.get("scene_id", "")),
+        related_entity_ids=tuple(
+            str(item) for item in _payload_sequence(payload.get("related_entity_ids"))
+        ),
+        keywords=tuple(str(item) for item in _payload_sequence(payload.get("keywords"))),
     )
 
 

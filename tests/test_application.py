@@ -11,6 +11,7 @@ from world_kernel.domain import InteractionRequest
 from world_kernel.domain import KernelOptions
 from world_kernel.domain import MemoryRecord
 from world_kernel.domain import PlayerAction
+from world_kernel.domain import WorldEventRequest
 from world_kernel.domain import WorldBible
 from world_kernel.domain import WorldBibleEntry
 from world_kernel.domain import WorldEntity
@@ -247,6 +248,59 @@ class ApplicationTestCase(unittest.TestCase):
             assert working_context is not None
             self.assertEqual(working_context.scene_id, "forge")
             self.assertEqual(working_context.npc_state.npc_id, "npc.1")
+
+    def test_ingest_world_event_persists_chronicle_and_world_state(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = FileKernelStore(Path(temp_dir))
+            service = InteractionService(store, DeterministicStubInference())
+            envelope = service.ingest_world_event(
+                WorldEventRequest(
+                    event_id="event-1",
+                    timestamp="2026-04-01T19:20:00Z",
+                    scene_id="forge",
+                    summary="A forge fire caused smoke in the market lane",
+                    related_entity_ids=("npc.1", "forge.1"),
+                    observed_npc_ids=("npc.1",),
+                    keywords=("fire", "smoke"),
+                    evidence_refs=("simulation.tick.120",),
+                )
+            )
+            self.assertEqual(envelope.status, "ok")
+            retrieval = store.load_chronicle_retrieval("npc.1", 3)
+            self.assertEqual(retrieval.records[0].summary, envelope.world_state.recent_incidents[0].summary)
+            self.assertEqual(retrieval.records[0].context.request_id, "event-1")
+            self.assertEqual(store.load_world_state().tension, 2)
+
+    def test_handle_includes_evolved_world_continuity_after_ingestion(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = FileKernelStore(Path(temp_dir))
+            service = InteractionService(store, DeterministicStubInference())
+            service.ingest_world_event(
+                WorldEventRequest(
+                    event_id="event-1",
+                    timestamp="2026-04-01T19:20:00Z",
+                    scene_id="forge",
+                    summary="A forge fire caused smoke in the market lane",
+                    related_entity_ids=("npc.1", "forge.1"),
+                    observed_npc_ids=("npc.1",),
+                    keywords=("fire", "smoke"),
+                )
+            )
+
+            envelope = service.handle(build_request())
+
+            self.assertEqual(envelope.status, "ok")
+            assert envelope.response is not None
+            self.assertIn(
+                "World tension is 2 after recent engine events",
+                envelope.response.grounding_refs,
+            )
+            assert envelope.trace.working_context is not None
+            self.assertEqual(envelope.trace.working_context.world_state.tension, 2)
+            self.assertEqual(
+                envelope.trace.working_context.world_state.recent_incidents[0].summary,
+                "A forge fire caused smoke in the market lane",
+            )
 
 
 if __name__ == "__main__":

@@ -6,15 +6,42 @@ This repository ships transport-neutral contracts plus two usable integration pa
 
 | Interface | Status | Entry point |
 | --- | --- | --- |
-| Direct Python call | Implemented | [`handle_interaction()`](../world_kernel/api.py:26) |
+| Reusable adapter object | Implemented | [`WorldKernelAdapter`](../world_kernel/api.py:24) via [`create_adapter()`](../world_kernel/api.py:49) |
+| Direct Python interaction call | Implemented | [`handle_interaction()`](../world_kernel/api.py:53) |
+| Direct Python world-event call | Implemented | [`handle_world_event()`](../world_kernel/api.py:59) |
 | CLI | Implemented | [`main()`](../world_kernel/cli.py:28) |
 | HTTP endpoint | Not shipped | Possible future wrapper only |
 
 The important clarification is that the current repo does **not** expose a running HTTP server or packaged web endpoint. It exposes contracts and direct-call integration.
 
+## Adapter boundary
+
+External engine or mod integrations should treat [`WorldKernelAdapter`](../world_kernel/api.py:24) as the narrow backend boundary.
+
+Recommended adapter construction:
+
+```python
+from pathlib import Path
+
+from world_kernel.api import create_adapter
+
+adapter = create_adapter(data_path=Path(".world_kernel"))
+```
+
+Recommended entrypoints:
+
+| Adapter entrypoint | Input | Output | Purpose |
+| --- | --- | --- | --- |
+| [`WorldKernelAdapter.respond()`](../world_kernel/api.py:27) | dictionary payload | serializable dictionary | External adapters sending interaction requests |
+| [`WorldKernelAdapter.ingest_event()`](../world_kernel/api.py:31) | dictionary payload | serializable dictionary | External adapters sending authoritative world events |
+| [`WorldKernelAdapter.respond_request()`](../world_kernel/api.py:35) | typed [`InteractionRequest`](../world_kernel/domain.py:172) | typed [`ResponseEnvelope`](../world_kernel/domain.py:282) | Internal or strongly typed Python callers |
+| [`WorldKernelAdapter.ingest_event_request()`](../world_kernel/api.py:38) | typed [`WorldEventRequest`](../world_kernel/domain.py:313) | typed [`WorldEventEnvelope`](../world_kernel/domain.py:331) | Internal or strongly typed Python callers |
+
+Compatibility wrappers remain available through [`handle_interaction()`](../world_kernel/api.py:53) and [`handle_world_event()`](../world_kernel/api.py:59). They now delegate to the reusable adapter object rather than defining a separate boundary.
+
 ## Implemented contract surface
 
-The implemented request path parses a dictionary payload in [`parse_interaction_request()`](../world_kernel/contracts.py:21), passes it through the application layer, and returns a serializable response envelope.
+The implemented request paths parse dictionary payloads in [`parse_interaction_request()`](../world_kernel/contracts.py:22) and [`parse_world_event_request()`](../world_kernel/contracts.py:95), pass them through the application layer, and return serializable envelopes.
 
 Core request fields:
 
@@ -45,6 +72,64 @@ Important response semantics:
 - `grounding_refs` show which supplied facts supported the response
 - suggested effects remain non-authoritative
 - traces exist for evaluation and diagnostics
+
+World-event ingestion fields:
+
+| Field | Purpose |
+| --- | --- |
+| `event_id` | Traceable engine event identifier |
+| `timestamp` | Event time |
+| `scene_id` | Scene where the event was observed |
+| `summary` | Engine-authored event fact or accepted observation |
+| `authority` | Must remain `engine` |
+| `event_kind` | `fact` or `observation` |
+| `related_entity_ids` | Relevant entities |
+| `observed_npc_ids` | NPC chronicle targets when applicable |
+| `keywords` | Deterministic continuity and world-tension signals |
+
+World-event response semantics:
+
+- ingested events become kernel-owned chronicle records
+- a lightweight persisted world-state summary evolves deterministically from engine events
+- the evolved world continuity is later available during interaction context assembly
+- the kernel still does not author live world mutation
+
+## Adapter usage
+
+Dictionary-based interaction call:
+
+```python
+from pathlib import Path
+
+from world_kernel.api import create_adapter
+
+adapter = create_adapter(data_path=Path(".world_kernel"))
+response = adapter.respond(payload)
+```
+
+Dictionary-based world-event ingestion:
+
+```python
+from pathlib import Path
+
+from world_kernel.api import create_adapter
+
+adapter = create_adapter(data_path=Path(".world_kernel"))
+result = adapter.ingest_event(event_payload)
+```
+
+Typed Python call:
+
+```python
+from pathlib import Path
+
+from world_kernel.api import create_adapter
+from world_kernel.contracts import parse_interaction_request
+
+adapter = create_adapter(data_path=Path(".world_kernel"))
+request = parse_interaction_request(payload)
+envelope = adapter.respond_request(request)
+```
 
 ## Implemented usage today
 
@@ -102,6 +187,8 @@ The implementation also contains optional [`world_bible`](../world_kernel/contra
 ## Boundary summary
 
 - caller sends authoritative facts
+- external adapter code owns engine-specific mapping and transport
 - kernel returns a structured recommendation
 - kernel can persist traces and memory it owns
+- kernel ingests authoritative world events without taking live world authority
 - caller alone decides what becomes real game state
