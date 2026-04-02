@@ -1,0 +1,58 @@
+{
+  "request_id": "ex-01-world-creation-seeded",
+  "timestamp": "2026-04-01T18:00:00Z",
+  "scene_id": "village_square",
+  "addressed_npc_id": "npc.blacksmith.mira",
+  "player_action": {
+    "action_type": "dialogue",
+    "utterance": "What kind of place is this village?",
+    "target_entity_id": "npc.blacksmith.mira",
+    "player_intent_tags": ["world_intro", "small_talk", "sequence_seed"]
+  },
+  "world_snapshot": {
+    "scene_summary": "A compact market square with a forge, a well, and a shrine.",
+    "entities": [
+      {
+        "entity_id": "npc.blacksmith.mira",
+        "entity_type": "npc",
+        "display_name": "Mira",
+        "state_tags": ["working", "observant"],
+        "facts": [
+          "Mira runs the village forge",
+          "Mira respects durable craft over flashy work"
+        ]
+      },
+      {
+        "entity_id": "landmark.shrine.embers",
+        "entity_type": "landmark",
+        "display_name": "Shrine of Embers",
+        "state_tags": ["sacred"],
+        "facts": [
+          "Villagers leave iron nails at the shrine before long journeys"
+        ]
+      }
+    ],
+    "world_facts": [
+      "Greyfen village was built around an old iron spring",
+      "The forge bell marks the close of trade each evening"
+    ]
+  },
+  "world_bible": {
+    "entries": [
+      {
+        "topic_id": "greyfen-customs",
+        "title": "Greyfen Customs",
+        "facts": [
+          "Craft guilds exchange favors before coin during hard winters",
+          "Travelers are judged by what they repair, not what they boast"
+        ],
+        "related_entity_ids": ["npc.blacksmith.mira"]
+      }
+    ]
+  },
+  "recent_history": [],
+  "kernel_options": {
+    "mode": "stub_or_local",
+    "strict_grounding": true
+  }
+}

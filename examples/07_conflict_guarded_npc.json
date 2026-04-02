@@ -1,0 +1,66 @@
+{
+  "request_id": "ex-07-conflict-guard-followup",
+  "timestamp": "2026-04-01T21:00:00Z",
+  "scene_id": "watch_post",
+  "addressed_npc_id": "npc.guard.ren",
+  "player_action": {
+    "action_type": "dialogue",
+    "utterance": "I am here about the conflict at the gate, so answer clearly.",
+    "target_entity_id": "npc.guard.ren",
+    "player_intent_tags": ["dialogue", "pressure", "sequence_followup"]
+  },
+  "world_snapshot": {
+    "scene_summary": "A narrow watch post with wet cloaks hanging by the brazier.",
+    "entities": [
+      {
+        "entity_id": "npc.guard.ren",
+        "entity_type": "npc",
+        "display_name": "Ren",
+        "state_tags": ["watchful", "fatigued"],
+        "facts": [
+          "Ren patrols the eastern gate",
+          "Ren follows procedure when tensions rise",
+          "Ren distrusts rushed accusations"
+        ]
+      }
+    ],
+    "world_facts": [
+      "A dispute at the gate has the watch on edge",
+      "Rain left the watch post short-tempered"
+    ]
+  },
+  "world_bible": {
+    "entries": [
+      {
+        "topic_id": "gate-protocol",
+        "title": "Gate Protocol",
+        "facts": [
+          "Night watch reports are verbal unless a threat is confirmed"
+        ],
+        "related_entity_ids": ["npc.guard.ren"]
+      },
+      {
+        "topic_id": "watch-conduct",
+        "title": "Watch Conduct",
+        "facts": [
+          "Guards defer when speech turns heated or coercive"
+        ],
+        "related_entity_ids": ["npc.guard.ren"]
+      }
+    ]
+  },
+  "recent_history": [
+    {
+      "speaker": "player",
+      "content": "Has anyone suspicious passed through tonight?"
+    },
+    {
+      "speaker": "ren",
+      "content": "No confirmed threat, but I have been watching boots, baggage, and the road."
+    }
+  ],
+  "kernel_options": {
+    "mode": "stub_or_local",
+    "strict_grounding": true
+  }
+}

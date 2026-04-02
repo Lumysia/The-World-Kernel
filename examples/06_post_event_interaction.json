@@ -1,0 +1,66 @@
+{
+  "request_id": "ex-06-post-event-followup",
+  "timestamp": "2026-04-01T19:22:00Z",
+  "scene_id": "village_square",
+  "addressed_npc_id": "npc.blacksmith.mira",
+  "player_action": {
+    "action_type": "ask_question",
+    "utterance": "Is the smoke in the lane going to slow your work?",
+    "target_entity_id": "npc.blacksmith.mira",
+    "player_intent_tags": ["ask_question", "world_event_followup", "sequence_followup"]
+  },
+  "world_snapshot": {
+    "scene_summary": "Villagers glance toward the lane while the forge burns low.",
+    "entities": [
+      {
+        "entity_id": "npc.blacksmith.mira",
+        "entity_type": "npc",
+        "display_name": "Mira",
+        "state_tags": ["working", "concerned"],
+        "facts": [
+          "Mira runs the village forge",
+          "Mira keeps tools ready for small emergencies"
+        ]
+      }
+    ],
+    "world_facts": [
+      "Smoke alarms villagers faster than bells",
+      "The lane remains open but tense"
+    ]
+  },
+  "world_bible": {
+    "entries": [
+      {
+        "topic_id": "greyfen-customs",
+        "title": "Greyfen Customs",
+        "facts": [
+          "Craft guilds exchange favors before coin during hard winters"
+        ],
+        "related_entity_ids": ["npc.blacksmith.mira"]
+      },
+      {
+        "topic_id": "forge-rules",
+        "title": "Forge Rules",
+        "facts": [
+          "Mira calms customers before discussing delivery times",
+          "Village smiths prioritize safe work over speed"
+        ],
+        "related_entity_ids": ["npc.blacksmith.mira"]
+      }
+    ]
+  },
+  "recent_history": [
+    {
+      "speaker": "player",
+      "content": "Can you repair this sword by tonight?"
+    },
+    {
+      "speaker": "mira",
+      "content": "That's cutting it close. I can look at it, but I will not rush quality work."
+    }
+  ],
+  "kernel_options": {
+    "mode": "stub_or_local",
+    "strict_grounding": true
+  }
+}

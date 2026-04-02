@@ -1,0 +1,75 @@
+{
+  "request_id": "ex-04-history-weave-followup",
+  "timestamp": "2026-04-01T19:18:00Z",
+  "scene_id": "village_square",
+  "addressed_npc_id": "npc.blacksmith.mira",
+  "player_action": {
+    "action_type": "request_service",
+    "utterance": "If not tonight, what is the earliest you can finish it?",
+    "target_entity_id": "npc.blacksmith.mira",
+    "player_intent_tags": ["request_service", "follow_up", "sequence_followup"]
+  },
+  "world_snapshot": {
+    "scene_summary": "The forge still glows, but the market is nearly closed.",
+    "entities": [
+      {
+        "entity_id": "npc.blacksmith.mira",
+        "entity_type": "npc",
+        "display_name": "Mira",
+        "state_tags": ["working", "observant"],
+        "facts": [
+          "Mira runs the village forge",
+          "Mira respects durable craft over flashy work",
+          "Mira values punctuality and quality"
+        ]
+      }
+    ],
+    "world_facts": [
+      "The forge closes at sundown",
+      "Customers with simple repairs may return at first light"
+    ]
+  },
+  "world_bible": {
+    "entries": [
+      {
+        "topic_id": "greyfen-customs",
+        "title": "Greyfen Customs",
+        "facts": [
+          "Craft guilds exchange favors before coin during hard winters"
+        ],
+        "related_entity_ids": ["npc.blacksmith.mira"]
+      },
+      {
+        "topic_id": "forge-rules",
+        "title": "Forge Rules",
+        "facts": [
+          "Mira avoids rushed masterwork promises",
+          "Village smiths prioritize safe work over speed"
+        ],
+        "related_entity_ids": ["npc.blacksmith.mira"]
+      }
+    ]
+  },
+  "recent_history": [
+    {
+      "speaker": "player",
+      "content": "What kind of place is this village?"
+    },
+    {
+      "speaker": "mira",
+      "content": "This is Greyfen. Built around the old iron spring. We value good work here."
+    },
+    {
+      "speaker": "player",
+      "content": "Can you repair this sword by tonight?"
+    },
+    {
+      "speaker": "mira",
+      "content": "That's cutting it close. I can look at it, but I will not rush quality work."
+    }
+  ],
+  "kernel_options": {
+    "mode": "stub_or_local",
+    "strict_grounding": true
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "request_id": "ex-03-guard-baseline",
+  "timestamp": "2026-04-01T20:00:00Z",
+  "scene_id": "east_gate",
+  "addressed_npc_id": "npc.guard.ren",
+  "player_action": {
+    "action_type": "ask_question",
+    "utterance": "Has anyone suspicious passed through tonight?",
+    "target_entity_id": "npc.guard.ren",
+    "player_intent_tags": ["ask_question", "security", "sequence_seed"]
+  },
+  "world_snapshot": {
+    "scene_summary": "A quiet gate road under lantern light.",
+    "entities": [
+      {
+        "entity_id": "npc.guard.ren",
+        "entity_type": "npc",
+        "display_name": "Ren",
+        "state_tags": ["watchful"],
+        "facts": [
+          "Ren patrols the eastern gate",
+          "Ren notes travelers by their baggage and boots"
+        ]
+      }
+    ],
+    "world_facts": [
+      "Rain began an hour ago",
+      "Most merchants entered before dusk"
+    ]
+  },
+  "world_bible": {
+    "entries": [
+      {
+        "topic_id": "gate-protocol",
+        "title": "Gate Protocol",
+        "facts": [
+          "Night watch reports are verbal unless a threat is confirmed"
+        ],
+        "related_entity_ids": ["npc.guard.ren"]
+      }
+    ]
+  },
+  "recent_history": [],
+  "kernel_options": {
+    "mode": "stub_or_local",
+    "strict_grounding": true
+  }
+}
