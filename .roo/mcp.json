@@ -1,0 +1,20 @@
+{
+	"mcpServers": {
+		"context7": {
+			"type": "streamable-http",
+			"url": "https://mcp.context7.com/mcp",
+			"alwaysAllow": [
+				"resolve-library-id",
+				"query-docs"
+			]
+		},
+		"exa": {
+			"command": "npx",
+			"args": [
+				"-y",
+				"mcp-remote",
+				"https://mcp.exa.ai/mcp"
+			]
+		}
+	}
+}

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Kernel Village Demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #1c1f26; color: #e7ebf3; }
+    .layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px; }
+    .panel { background: #252a33; border: 1px solid #3a4352; border-radius: 10px; padding: 12px; }
+    #grid { display: grid; gap: 2px; background: #161922; padding: 8px; border-radius: 10px; }
+    .tile { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 18px; }
+    .grass { background: #355b3e; }
+    .path { background: #7b6a57; }
+    .plaza { background: #8f8b7f; }
+    .forge { background: #7f4d3c; }
+    .bakery { background: #8a6f41; }
+    .field { background: #7aa64a; }
+    .tavern { background: #5d4a6f; }
+    .garden { background: #3f7a66; }
+    .house { background: #6f5d51; }
+    .gate { background: #55657f; }
+    .tree { background: #24412c; }
+    .water { background: #2c5f94; }
+    .controls { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; justify-content: center; }
+    button { background: #394252; color: white; border: 1px solid #56637b; border-radius: 8px; padding: 10px; cursor: pointer; }
+    button:hover { background: #46536a; }
+    button:disabled { opacity: 0.75; cursor: wait; }
+    .loading-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-top-color: #ffffff;
+      border-radius: 999px;
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+    .loading-button.loading .spinner { display: inline-block; }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px; margin-top: 6px; background: #131720; color: white; border: 1px solid #4d5668; border-radius: 8px; }
+    .small { color: #b7c2d8; font-size: 13px; }
+    .mono { font-family: ui-monospace, monospace; white-space: pre-wrap; }
+    ul { padding-left: 18px; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <div class="panel">
+      <h2>Living Village</h2>
+      <div id="status" class="small"></div>
+      <div id="grid"></div>
+      <div style="margin-top: 12px" class="controls">
+        <div></div><button onclick="movePlayer('up')">↑</button><div></div>
+        <button onclick="movePlayer('left')">←</button>
+        <button onclick="tickWorld()">Tick</button>
+        <button onclick="movePlayer('right')">→</button>
+        <div></div><button onclick="movePlayer('down')">↓</button><div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Interaction</h3>
+      <div class="small">Nearby NPCs only</div>
+      <select id="npcSelect"></select>
+      <input id="utterance" value="How is the village today?" />
+      <button id="talkButton" class="loading-button" style="margin-top: 8px; width: 100%" onclick="talk()"><span class="spinner" aria-hidden="true"></span><span id="talkButtonLabel">Talk</span></button>
+      <h3>Dialogue</h3>
+      <div id="dialogue" class="mono small"></div>
+      <h3>Debug</h3>
+      <div id="debug" class="small mono"></div>
+      <h3>Recent Events</h3>
+      <ul id="events" class="small"></ul>
+    </div>
+  </div>
+  <script>
+    let currentState = null;
+
+    const icons = {
+      grass: '', path: '', plaza: '·', forge: '⚒', bakery: '🍞', field: '🌾', tavern: '🍺',
+      garden: '🌿', house: '⌂', gate: '🛡', tree: '🌲', water: '≈'
+    };
+    const npcIcons = { blacksmith: '⚒', baker: '🥖', farmer: '🌾', guard: '🛡', innkeeper: '🍺', herbalist: '🌿' };
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+      });
+      return response.json();
+    }
+
+    function render() {
+      if (!currentState) return;
+      const grid = document.getElementById('grid');
+      const width = currentState.state.map.width;
+      const height = currentState.state.map.height;
+      grid.style.gridTemplateColumns = `repeat(${width}, 32px)`;
+      grid.innerHTML = '';
+      const npcByPos = new Map();
+      for (const npc of currentState.state.npcs) {
+        npcByPos.set(`${npc.position.x},${npc.position.y}`, npc);
+      }
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const tile = document.createElement('div');
+          const type = currentState.state.map.tiles[y][x];
+          tile.className = `tile ${type}`;
+          const key = `${x},${y}`;
+          if (currentState.state.player.position.x === x && currentState.state.player.position.y === y) {
+            tile.textContent = '🙂';
+          } else if (npcByPos.has(key)) {
+            tile.textContent = npcIcons[npcByPos.get(key).role] || 'N';
+          } else {
+            tile.textContent = icons[type] || '';
+          }
+          tile.title = `${type} (${x},${y})`;
+          grid.appendChild(tile);
+        }
+      }
+      document.getElementById('status').textContent = `${currentState.state.clock} • ${currentState.state.phase} • ${currentState.state.player.scene_title}`;
+      const select = document.getElementById('npcSelect');
+      select.innerHTML = '';
+      const nearby = currentState.state.npcs.filter(npc => npc.near_player);
+      for (const npc of nearby) {
+        const option = document.createElement('option');
+        option.value = npc.npc_id;
+        option.textContent = `${npc.name} (${npc.role})`;
+        select.appendChild(option);
+      }
+      const debug = {
+        player: currentState.state.player,
+        nearby_npc_ids: currentState.state.nearby_npc_ids,
+        kernel_world_state: currentState.kernel_world_state,
+      };
+      document.getElementById('debug').textContent = JSON.stringify(debug, null, 2);
+      const events = document.getElementById('events');
+      events.innerHTML = '';
+      for (const event of currentState.state.recent_events.slice().reverse()) {
+        const li = document.createElement('li');
+        li.textContent = `${event.timestamp} — ${event.summary}`;
+        events.appendChild(li);
+      }
+    }
+
+    async function refresh() {
+      currentState = await api('/api/demo/state');
+      render();
+    }
+
+    async function bootstrap() {
+      currentState = await api('/api/demo/bootstrap?seed=7');
+      render();
+    }
+
+    async function movePlayer(direction) {
+      currentState = await api('/api/demo/move', { method: 'POST', body: JSON.stringify({ direction }) });
+      render();
+    }
+
+    async function tickWorld() {
+      currentState = await api('/api/demo/tick', { method: 'POST', body: JSON.stringify({ steps: 1 }) });
+      render();
+    }
+
+    async function talk() {
+      const talkButton = document.getElementById('talkButton');
+      const talkButtonLabel = document.getElementById('talkButtonLabel');
+      const npcId = document.getElementById('npcSelect').value;
+      const utterance = document.getElementById('utterance').value;
+      talkButton.disabled = true;
+      talkButton.classList.add('loading');
+      talkButtonLabel.textContent = 'Talking...';
+      try {
+        const result = await api('/api/demo/interact', { method: 'POST', body: JSON.stringify({ npc_id: npcId, utterance }) });
+        currentState = result;
+        const lines = [];
+        for (const turn of result.dialogue) {
+          lines.push(`${turn.speaker}: ${turn.content}`);
+        }
+        document.getElementById('dialogue').textContent = lines.join('\n');
+        render();
+      } finally {
+        talkButton.disabled = false;
+        talkButton.classList.remove('loading');
+        talkButtonLabel.textContent = 'Talk';
+      }
+    }
+
+    bootstrap();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>

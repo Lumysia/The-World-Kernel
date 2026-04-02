@@ -338,8 +338,8 @@ def _extract_litellm_content(response: Any) -> str:
         content = getattr(message_obj, "content", "")
     if isinstance(content, list):
         joined_parts: list[str] = []
-        for raw_item in content:
-            item = cast(Any, raw_item)
+        for raw_item in cast(list[Any], content):
+            item = raw_item
             if isinstance(item, dict):
                 item_dict = cast(dict[str, Any], item)
                 joined_parts.append(str(item_dict.get("text", "")))
@@ -353,8 +353,9 @@ def _extract_litellm_content(response: Any) -> str:
 
 
 def _parse_litellm_payload(content: str) -> LiteLLMPayload:
+    normalized_content = _coerce_json_object_text(content)
     try:
-        parsed = json.loads(content)
+        parsed = json.loads(normalized_content)
     except json.JSONDecodeError as error:
         raise LiteLLMInferenceError("LiteLLM response was not valid JSON") from error
     utterance = str(parsed.get("utterance", "")).strip()
@@ -376,6 +377,29 @@ def _parse_litellm_payload(content: str) -> LiteLLMPayload:
         "reaction_intent": reaction_intent,
         "consistency_notes": consistency_notes,
     }
+
+
+def _coerce_json_object_text(content: str) -> str:
+    stripped = content.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if lines:
+            first_line = lines[0].strip().lower()
+            if first_line in {"```", "```json"}:
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            stripped = "\n".join(lines).strip()
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start != -1 and end != -1 and start < end:
+        candidate = stripped[start : end + 1]
+        try:
+            json.loads(candidate)
+        except json.JSONDecodeError:
+            return stripped
+        return candidate
+    return stripped
 
 
 def _select_grounding_refs(

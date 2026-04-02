@@ -222,6 +222,29 @@ class InferenceTestCase(unittest.TestCase):
         self.assertEqual(result.candidate.reaction_intent, "accept_with_constraint")
         self.assertGreaterEqual(len(result.candidate.grounding_refs), 1)
 
+    def test_litellm_inference_accepts_fenced_json_response(self) -> None:
+        request = self._build_request()
+        profile = self._build_profile()
+        npc_state = self._build_npc_state()
+        completion_fn = Mock(
+            return_value={
+                "choices": [
+                    {
+                        "message": {
+                            "content": '```json\n{"utterance": "Mira says the forge is busy but manageable.", "reaction_intent": "answer", "consistency_notes": ["Response reflects Mira\\'s current forge workload"]}\n```'
+                        }
+                    }
+                ]
+            }
+        )
+        result = LiteLLMInference(
+            model="openai/gpt-4o-mini",
+            completion_fn=completion_fn,
+        ).generate(request, profile, npc_state)
+        self.assertEqual(result.inference_mode, "litellm")
+        self.assertFalse(result.candidate.fallback_used)
+        self.assertEqual(result.candidate.reaction_intent, "answer")
+
     def test_primary_fallback_inference_uses_stub_when_primary_errors(self) -> None:
         request = self._build_request()
         profile = self._build_profile()

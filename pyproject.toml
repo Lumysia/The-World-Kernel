@@ -18,6 +18,7 @@ dev = [
 
 [project.scripts]
 the-world-kernel = "world_kernel.cli:main"
+the-world-kernel-demo = "world_kernel.demo_http:main"
 
 [tool.uv]
 package = true
