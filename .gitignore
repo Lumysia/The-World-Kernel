@@ -209,3 +209,6 @@ __marimo__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Project-specific ignores
+.world_kernel/
