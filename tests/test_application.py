@@ -267,7 +267,10 @@ class ApplicationTestCase(unittest.TestCase):
             )
             self.assertEqual(envelope.status, "ok")
             retrieval = store.load_chronicle_retrieval("npc.1", 3)
-            self.assertEqual(retrieval.records[0].summary, envelope.world_state.recent_incidents[0].summary)
+            self.assertEqual(
+                retrieval.records[0].summary,
+                envelope.world_state.recent_incidents[0].summary,
+            )
             self.assertEqual(retrieval.records[0].context.request_id, "event-1")
             self.assertEqual(store.load_world_state().tension, 2)
 

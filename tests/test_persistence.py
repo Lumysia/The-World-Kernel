@@ -43,7 +43,7 @@ class PersistenceTestCase(unittest.TestCase):
                         "summary": "Legacy memory payload",
                         "source_request_id": "req-legacy",
                         "salience": 1,
-                        "created_at": "2026-04-01T19:15:00Z"
+                        "created_at": "2026-04-01T19:15:00Z",
                     }
                 ),
                 encoding="utf-8",
@@ -113,7 +113,9 @@ class PersistenceTestCase(unittest.TestCase):
             )
             self.assertEqual(retrieval.records[1].context.request_id, "req-1")
 
-    def test_store_loads_legacy_chronicle_payload_with_compatible_defaults(self) -> None:
+    def test_store_loads_legacy_chronicle_payload_with_compatible_defaults(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             base_path = Path(temp_dir)
             store = FileKernelStore(base_path)

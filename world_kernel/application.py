@@ -224,7 +224,9 @@ class InteractionService:
         if not values and npc_entity is not None:
             values = tuple(NPCValue(principle=fact) for fact in npc_entity.facts[:2])
         obligations = stored_state.obligations or _build_state_obligations(request)
-        relationships = stored_state.relationships or (_build_player_relationship(request),)
+        relationships = stored_state.relationships or (
+            _build_player_relationship(request),
+        )
         goals = stored_state.goals or (_build_active_goal(request),)
         emotional_posture = stored_state.emotional_posture
         if not stored_state.updated_at:
@@ -421,7 +423,9 @@ def _build_player_relationship(request: InteractionRequest) -> NPCRelationship:
 def _build_emotional_posture(request: InteractionRequest) -> NPCEmotionalPosture:
     lowered_utterance = request.player_action.utterance.lower()
     mood = (
-        NPC_STATE_MOOD_GUARDED if "conflict" in lowered_utterance else NPC_STATE_MOOD_FOCUSED
+        NPC_STATE_MOOD_GUARDED
+        if "conflict" in lowered_utterance
+        else NPC_STATE_MOOD_FOCUSED
     )
     return NPCEmotionalPosture(
         mood=mood,
@@ -465,7 +469,9 @@ def _merge_recent_incidents(
 
 def _world_tension_delta(request: WorldEventRequest) -> int:
     keyword_set = {keyword.lower() for keyword in request.keywords}
-    summary_tokens = {token.lower() for token in request.summary.replace("-", " ").split()}
+    summary_tokens = {
+        token.lower() for token in request.summary.replace("-", " ").split()
+    }
     signal_words = keyword_set.union(summary_tokens)
     if signal_words.intersection(WORLD_TENSION_KEYWORDS_ESCALATE):
         return 2

@@ -43,9 +43,7 @@ class WorldKernelAdapter:
     def respond_request(self, request: InteractionRequest) -> ResponseEnvelope:
         return self.service.handle(request)
 
-    def ingest_event_request(
-        self, request: WorldEventRequest
-    ) -> WorldEventEnvelope:
+    def ingest_event_request(self, request: WorldEventRequest) -> WorldEventEnvelope:
         return self.service.ingest_world_event(request)
 
 
@@ -84,7 +82,9 @@ def handle_world_event(
     data_path: Path | None = None,
     environment: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    return create_adapter(data_path=data_path, environment=environment).ingest_event(payload)
+    return create_adapter(data_path=data_path, environment=environment).ingest_event(
+        payload
+    )
 
 
 __all__ = [

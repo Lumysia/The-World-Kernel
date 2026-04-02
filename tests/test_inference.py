@@ -20,7 +20,6 @@ from world_kernel.inference import InferenceConfig
 from world_kernel.inference import LiteLLMInference
 from world_kernel.inference import PrimaryFallbackInference
 from world_kernel.inference import build_inference_adapter
-from world_kernel.inference import DeterministicStubInference
 
 
 class InferenceTestCase(unittest.TestCase):
@@ -90,7 +89,9 @@ class InferenceTestCase(unittest.TestCase):
         request = self._build_request()
         profile = self._build_profile()
         npc_state = self._build_npc_state()
-        result = DeterministicStubInference().generate(request, profile, npc_state, (), ())
+        result = DeterministicStubInference().generate(
+            request, profile, npc_state, (), ()
+        )
         self.assertTrue(result.candidate.fallback_used)
         self.assertEqual(result.inference_mode, "stub")
         self.assertGreaterEqual(len(result.candidate.grounding_refs), 1)
@@ -140,7 +141,9 @@ class InferenceTestCase(unittest.TestCase):
             request_id="req-3",
             timestamp="2026-04-01T19:15:00Z",
             scene_id="forge",
-            player_action=PlayerAction("dialogue", "This sounds like conflict", "npc.1"),
+            player_action=PlayerAction(
+                "dialogue", "This sounds like conflict", "npc.1"
+            ),
             addressed_npc_id="npc.1",
             world_snapshot=WorldSnapshot(
                 scene_summary="Forge",
@@ -174,7 +177,9 @@ class InferenceTestCase(unittest.TestCase):
                 ),
             ),
         )
-        result = DeterministicStubInference().generate(request, profile, npc_state, (), ())
+        result = DeterministicStubInference().generate(
+            request, profile, npc_state, (), ()
+        )
         self.assertEqual(result.candidate.reaction_intent, "ask_clarification")
         self.assertIn("asks for a clearer, safer request", result.candidate.utterance)
 
@@ -230,7 +235,9 @@ class InferenceTestCase(unittest.TestCase):
         self.assertEqual(result.inference_mode, "stub")
         self.assertTrue(result.candidate.fallback_used)
 
-    def test_primary_fallback_inference_uses_stub_when_primary_response_is_invalid(self) -> None:
+    def test_primary_fallback_inference_uses_stub_when_primary_response_is_invalid(
+        self,
+    ) -> None:
         request = self._build_request()
         profile = self._build_profile()
         npc_state = self._build_npc_state()

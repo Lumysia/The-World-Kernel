@@ -128,7 +128,9 @@ class FileKernelStore:
 
     def load_chronicle_retrieval(self, npc_id: str, limit: int) -> ChronicleRetrieval:
         chronicle_records = self._load_chronicle_records_for_npc(npc_id)
-        return ChronicleRetrieval(npc_id=npc_id, records=tuple(chronicle_records[:limit]))
+        return ChronicleRetrieval(
+            npc_id=npc_id, records=tuple(chronicle_records[:limit])
+        )
 
     def load_traces(self) -> tuple[InteractionTrace, ...]:
         traces: list[InteractionTrace] = []
@@ -232,9 +234,7 @@ def _memory_record_from_payload(payload: dict[str, object]) -> MemoryRecord:
         source_request_id=str(payload_dict["source_request_id"]),
         salience=_int_value(payload_dict.get("salience"), 0),
         created_at=str(payload_dict["created_at"]),
-        record_type=str(
-            payload_dict.get("record_type", MEMORY_RECORD_TYPE_EPISODIC)
-        ),
+        record_type=str(payload_dict.get("record_type", MEMORY_RECORD_TYPE_EPISODIC)),
         context=_memory_context_from_payload(context_payload),
         metadata=_memory_metadata_from_payload(metadata_payload),
     )
@@ -251,13 +251,17 @@ def _npc_state_from_payload(payload: dict[str, object], npc_id: str) -> NPCState
         npc_id=str(payload.get("npc_id", npc_id)),
         updated_at=str(payload.get("updated_at", "")),
         goals=tuple(_npc_goal_from_payload(item) for item in goals_payload),
-        obligations=tuple(_npc_obligation_from_payload(item) for item in obligations_payload),
+        obligations=tuple(
+            _npc_obligation_from_payload(item) for item in obligations_payload
+        ),
         emotional_posture=_npc_emotional_posture_from_payload(emotional_payload),
         relationships=tuple(
             _npc_relationship_from_payload(item) for item in relationships_payload
         ),
         values=tuple(_npc_value_from_payload(item) for item in values_payload),
-        stable_traits=tuple(str(stable_trait) for stable_trait in stable_traits_payload),
+        stable_traits=tuple(
+            str(stable_trait) for stable_trait in stable_traits_payload
+        ),
     )
 
 
@@ -313,9 +317,7 @@ def _npc_value_from_payload(payload: object) -> NPCValue:
     payload_dict = _payload_mapping(cast(dict[str, object], payload))
     return NPCValue(
         principle=str(payload_dict.get("principle", "")),
-        priority=_int_value(
-            payload_dict.get("priority"), DEFAULT_NPC_STATE_PRIORITY
-        ),
+        priority=_int_value(payload_dict.get("priority"), DEFAULT_NPC_STATE_PRIORITY),
     )
 
 
@@ -404,10 +406,12 @@ def _working_context_from_payload(payload: object) -> WorkingContext | None:
     return WorkingContext(
         scene_id=str(payload_dict.get("scene_id", "")),
         player_intent_tags=tuple(
-            str(item) for item in _payload_sequence(payload_dict.get("player_intent_tags"))
+            str(item)
+            for item in _payload_sequence(payload_dict.get("player_intent_tags"))
         ),
         related_entity_ids=tuple(
-            str(item) for item in _payload_sequence(payload_dict.get("related_entity_ids"))
+            str(item)
+            for item in _payload_sequence(payload_dict.get("related_entity_ids"))
         ),
         memory=_memory_retrieval_from_payload(payload_dict.get("memory")),
         chronicle=_chronicle_retrieval_from_payload(payload_dict.get("chronicle")),
@@ -433,7 +437,9 @@ def _memory_retrieval_from_payload(payload: object) -> MemoryRetrieval:
         return MemoryRetrieval(npc_id="", records=())
     payload_dict = _payload_mapping(cast(dict[str, object], payload))
     default_ordering = MemoryRetrieval(npc_id="", records=()).ordering
-    ordering = tuple(str(item) for item in _payload_sequence(payload_dict.get("ordering")))
+    ordering = tuple(
+        str(item) for item in _payload_sequence(payload_dict.get("ordering"))
+    )
     return MemoryRetrieval(
         npc_id=str(payload_dict.get("npc_id", "")),
         records=tuple(
@@ -449,7 +455,9 @@ def _chronicle_retrieval_from_payload(payload: object) -> ChronicleRetrieval:
         return ChronicleRetrieval(npc_id="", records=())
     payload_dict = _payload_mapping(cast(dict[str, object], payload))
     default_ordering = ChronicleRetrieval(npc_id="", records=()).ordering
-    ordering = tuple(str(item) for item in _payload_sequence(payload_dict.get("ordering")))
+    ordering = tuple(
+        str(item) for item in _payload_sequence(payload_dict.get("ordering"))
+    )
     return ChronicleRetrieval(
         npc_id=str(payload_dict.get("npc_id", "")),
         records=tuple(
@@ -468,7 +476,9 @@ def _context_record_selection_from_payload(payload: object) -> ContextRecordSele
         record_id=str(payload_dict.get("record_id", "")),
         record_type=str(payload_dict.get("record_type", "")),
         score=_int_value(payload_dict.get("score"), 0),
-        reasons=tuple(str(item) for item in _payload_sequence(payload_dict.get("reasons"))),
+        reasons=tuple(
+            str(item) for item in _payload_sequence(payload_dict.get("reasons"))
+        ),
     )
 
 
@@ -493,7 +503,9 @@ def _world_incident_from_payload(payload: dict[str, object]) -> WorldIncident:
         related_entity_ids=tuple(
             str(item) for item in _payload_sequence(payload.get("related_entity_ids"))
         ),
-        keywords=tuple(str(item) for item in _payload_sequence(payload.get("keywords"))),
+        keywords=tuple(
+            str(item) for item in _payload_sequence(payload.get("keywords"))
+        ),
     )
 
 

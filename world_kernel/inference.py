@@ -14,6 +14,7 @@ from typing import Any
 from typing import Callable
 from typing import Mapping
 from typing import Protocol
+from typing import TypedDict
 from typing import cast
 
 from world_kernel.constants import DEFAULT_INFERENCE_PROVIDER
@@ -90,6 +91,12 @@ class LiteLLMInferenceError(RuntimeError):
     pass
 
 
+class LiteLLMPayload(TypedDict):
+    utterance: str
+    reaction_intent: str
+    consistency_notes: tuple[str, ...]
+
+
 class DeterministicStubInference:
     def generate(
         self,
@@ -104,7 +111,9 @@ class DeterministicStubInference:
             chronicle_summaries = memory_summaries
             memory_summaries = world_state
             world_state = WorldState()
-        grounding_refs = _select_grounding_refs(request, profile, npc_state, world_state)
+        grounding_refs = _select_grounding_refs(
+            request, profile, npc_state, world_state
+        )
         utterance, reaction_intent, consistency_notes = _build_response_parts(
             request=request,
             profile=profile,
@@ -152,7 +161,9 @@ class LiteLLMInference:
                 setattr(litellm_module, "set_verbose", False)
             except Exception:
                 pass
-            completion_fn = cast(Callable[..., Any], getattr(litellm_module, "completion"))
+            completion_fn = cast(
+                Callable[..., Any], getattr(litellm_module, "completion")
+            )
         self.model = normalized_model
         self._completion_fn = completion_fn
 
@@ -169,7 +180,9 @@ class LiteLLMInference:
             chronicle_summaries = memory_summaries
             memory_summaries = world_state
             world_state = WorldState()
-        grounding_refs = _select_grounding_refs(request, profile, npc_state, world_state)
+        grounding_refs = _select_grounding_refs(
+            request, profile, npc_state, world_state
+        )
         suggested_effects = _build_suggested_effects(
             request, memory_summaries, chronicle_summaries
         )
@@ -205,7 +218,9 @@ class LiteLLMInference:
             raise
         except Exception as error:
             raise LiteLLMInferenceError(str(error)) from error
-        return InferenceResult(candidate=candidate, inference_mode=INFERENCE_MODE_LITELLM)
+        return InferenceResult(
+            candidate=candidate, inference_mode=INFERENCE_MODE_LITELLM
+        )
 
 
 class PrimaryFallbackInference:
@@ -279,7 +294,7 @@ def _build_litellm_messages(
         "Use one of: answer, ask_clarification, accept, decline, accept_with_constraint, redirect. "
         "Do not claim authoritative world changes. Keep the response concise and grounded in supplied facts."
     )
-    user_payload = {
+    user_payload: dict[str, Any] = {
         "request": {
             "request_id": request.request_id,
             "scene_id": request.scene_id,
@@ -307,24 +322,27 @@ def _build_litellm_messages(
 
 def _extract_litellm_content(response: Any) -> str:
     if isinstance(response, dict):
-        choices = response.get("choices", ())
+        response_dict = cast(dict[str, Any], response)
+        choices = cast(list[dict[str, Any]], response_dict.get("choices", []))
         if not choices:
             raise LiteLLMInferenceError("LiteLLM returned no choices")
-        message = choices[0].get("message", {})
-        content = message.get("content", "")
+        message = cast(dict[str, Any], choices[0].get("message", {}))
+        content: Any = message.get("content", "")
     else:
-        choices = getattr(response, "choices", ())
+        choices = cast(list[Any], getattr(response, "choices", []))
         if not choices:
             raise LiteLLMInferenceError("LiteLLM returned no choices")
-        message = getattr(choices[0], "message", None)
-        if message is None:
+        message_obj = getattr(choices[0], "message", None)
+        if message_obj is None:
             raise LiteLLMInferenceError("LiteLLM returned no message")
-        content = getattr(message, "content", "")
+        content = getattr(message_obj, "content", "")
     if isinstance(content, list):
-        joined_parts = []
-        for item in content:
+        joined_parts: list[str] = []
+        for raw_item in content:
+            item = cast(Any, raw_item)
             if isinstance(item, dict):
-                joined_parts.append(str(item.get("text", "")))
+                item_dict = cast(dict[str, Any], item)
+                joined_parts.append(str(item_dict.get("text", "")))
             else:
                 joined_parts.append(str(getattr(item, "text", "")))
         content = "".join(joined_parts)
@@ -334,7 +352,7 @@ def _extract_litellm_content(response: Any) -> str:
     return normalized_content
 
 
-def _parse_litellm_payload(content: str) -> dict[str, str | tuple[str, ...]]:
+def _parse_litellm_payload(content: str) -> LiteLLMPayload:
     try:
         parsed = json.loads(content)
     except json.JSONDecodeError as error:
@@ -342,6 +360,7 @@ def _parse_litellm_payload(content: str) -> dict[str, str | tuple[str, ...]]:
     utterance = str(parsed.get("utterance", "")).strip()
     reaction_intent = str(parsed.get("reaction_intent", "")).strip()
     raw_notes = parsed.get("consistency_notes", ())
+    consistency_notes: tuple[str, ...]
     if isinstance(raw_notes, str):
         consistency_notes = (raw_notes.strip(),) if raw_notes.strip() else ()
     else:
@@ -411,24 +430,16 @@ def _build_response_parts(
     persona_note = f"Response reflects {display_name}'s persona summary"
     state_note = f"Response reflects kernel NPC state: {active_goal}"
     if request.player_action.action_type == "ask_question":
-        utterance = (
-            f"Based on {first_fact}, {display_name} answers in a {mood} way while trying to {active_goal.lower()}."
-        )
+        utterance = f"Based on {first_fact}, {display_name} answers in a {mood} way while trying to {active_goal.lower()}."
         reaction_intent = REACTION_INTENT_ANSWER
     elif request.player_action.action_type == "request_service":
-        utterance = (
-            f"Given {first_fact}, {display_name} can help, but only in a way that still honors {active_obligation}."
-        )
+        utterance = f"Given {first_fact}, {display_name} can help, but only in a way that still honors {active_obligation}."
         reaction_intent = REACTION_INTENT_ACCEPT_WITH_CONSTRAINT
     elif request.player_action.action_type == "offer_item":
-        utterance = (
-            f"{display_name} considers the offer in light of {first_fact} and responds from a {mood} posture."
-        )
+        utterance = f"{display_name} considers the offer in light of {first_fact} and responds from a {mood} posture."
         reaction_intent = REACTION_INTENT_ASK_CLARIFICATION
     else:
-        utterance = (
-            f"{display_name} responds with care, keeps {active_goal.lower()} in mind, and stays grounded in {first_fact}."
-        )
+        utterance = f"{display_name} responds with care, keeps {active_goal.lower()} in mind, and stays grounded in {first_fact}."
         reaction_intent = (
             REACTION_INTENT_DECLINE
             if "conflict" in request.player_action.utterance.lower()
@@ -439,9 +450,7 @@ def _build_response_parts(
         or player_relationship.trust == NPC_STATE_TRUST_GUARDED
     ):
         reaction_intent = REACTION_INTENT_ASK_CLARIFICATION
-        utterance = (
-            f"{display_name} stays cautious because of {first_fact} and asks for a clearer, safer request."
-        )
+        utterance = f"{display_name} stays cautious because of {first_fact} and asks for a clearer, safer request."
     consistency_notes = [persona_note, state_note]
     if memory_summaries:
         consistency_notes.append("Response incorporates recent kernel memory")

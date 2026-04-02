@@ -452,7 +452,9 @@ class WorldState:
     def continuity_summaries(self) -> tuple[str, ...]:
         summaries: list[str] = []
         if self.last_event_at:
-            summaries.append(f"World tension is {self.tension} after recent engine events")
+            summaries.append(
+                f"World tension is {self.tension} after recent engine events"
+            )
         summaries.extend(incident.summary for incident in self.recent_incidents)
         return tuple(summaries)
 

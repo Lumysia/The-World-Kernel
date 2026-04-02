@@ -22,9 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run the World Kernel MVP request flow"
     )
-    parser.add_argument(
-        "--input", required=True, help="Path to a JSON request payload"
-    )
+    parser.add_argument("--input", required=True, help="Path to a JSON request payload")
     parser.add_argument(
         "--data-dir",
         default=".world_kernel",

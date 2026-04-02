@@ -18,12 +18,18 @@ class ApiTestCase(unittest.TestCase):
             adapter = create_adapter(data_path=Path(temp_dir))
             self.assertIsInstance(adapter, WorldKernelAdapter)
 
-    def test_create_adapter_uses_stub_inference_when_environment_is_unconfigured(self) -> None:
+    def test_create_adapter_uses_stub_inference_when_environment_is_unconfigured(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             adapter = create_adapter(data_path=Path(temp_dir), environment={})
-            self.assertIsInstance(adapter.service.inference_adapter, DeterministicStubInference)
+            self.assertIsInstance(
+                adapter.service.inference_adapter, DeterministicStubInference
+            )
 
-    def test_create_adapter_prefers_litellm_with_stub_fallback_when_configured(self) -> None:
+    def test_create_adapter_prefers_litellm_with_stub_fallback_when_configured(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             adapter = create_adapter(
                 data_path=Path(temp_dir),
@@ -32,7 +38,9 @@ class ApiTestCase(unittest.TestCase):
                     "WORLD_KERNEL_INFERENCE_MODEL": "openai/gpt-4o-mini",
                 },
             )
-            self.assertIsInstance(adapter.service.inference_adapter, PrimaryFallbackInference)
+            self.assertIsInstance(
+                adapter.service.inference_adapter, PrimaryFallbackInference
+            )
 
     def test_handle_interaction_returns_serializable_response(self) -> None:
         payload = {
@@ -104,7 +112,9 @@ class ApiTestCase(unittest.TestCase):
             wrapper_response = handle_interaction(payload, data_path=Path(temp_dir))
             self.assertEqual(adapter_response["status"], "ok")
             self.assertEqual(adapter_response["status"], wrapper_response["status"])
-            self.assertEqual(adapter_response["request_id"], wrapper_response["request_id"])
+            self.assertEqual(
+                adapter_response["request_id"], wrapper_response["request_id"]
+            )
 
     def test_adapter_supports_typed_interaction_requests(self) -> None:
         payload = {

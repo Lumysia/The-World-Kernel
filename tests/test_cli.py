@@ -81,7 +81,9 @@ class CliTestCase(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch("world_kernel.cli.handle_interaction") as interaction_handler:
-                with patch("world_kernel.cli.handle_world_event") as world_event_handler:
+                with patch(
+                    "world_kernel.cli.handle_world_event"
+                ) as world_event_handler:
                     interaction_handler.return_value = {"status": "ok"}
                     response = _dispatch_input_payload(payload, Path(temp_dir))
         self.assertEqual(response, {"status": "ok"})
@@ -96,7 +98,9 @@ class CliTestCase(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch("world_kernel.cli.handle_interaction") as interaction_handler:
-                with patch("world_kernel.cli.handle_world_event") as world_event_handler:
+                with patch(
+                    "world_kernel.cli.handle_world_event"
+                ) as world_event_handler:
                     world_event_handler.return_value = {"status": "ok"}
                     response = _dispatch_input_payload(payload, Path(temp_dir))
         self.assertEqual(response, {"status": "ok"})
