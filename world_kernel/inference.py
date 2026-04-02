@@ -7,10 +7,22 @@ grounded NPC recommendations from snapshot facts.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+import os
+from typing import Any
+from typing import Callable
+from typing import Mapping
+from typing import Protocol
 
+from world_kernel.constants import DEFAULT_INFERENCE_PROVIDER
+from world_kernel.constants import DEFAULT_LITELLM_MODEL
+from world_kernel.constants import ENV_INFERENCE_MODEL
+from world_kernel.constants import ENV_INFERENCE_PROVIDER
 from world_kernel.constants import EFFECT_TYPE_MEMORY_HINT
 from world_kernel.constants import EFFECT_TYPE_PROPOSAL
+from world_kernel.constants import INFERENCE_MODE_LITELLM
 from world_kernel.constants import INFERENCE_MODE_STUB
+from world_kernel.constants import INFERENCE_PROVIDER_LITELLM
 from world_kernel.constants import NPC_STATE_RELATIONSHIP_STANCE_WARY
 from world_kernel.constants import NPC_STATE_RELATIONSHIP_TARGET_PLAYER
 from world_kernel.constants import NPC_STATE_TRUST_GUARDED
@@ -29,12 +41,51 @@ from world_kernel.domain import SceneExtraction
 from world_kernel.domain import SceneTriple
 from world_kernel.domain import SuggestedEffect
 from world_kernel.domain import WorldState
+from world_kernel.validation import ValidationError
+from world_kernel.validation import validate_response
 
 
 @dataclass(frozen=True)
 class InferenceResult:
     candidate: InteractionResponseCandidate
     inference_mode: str
+
+
+class InferenceAdapter(Protocol):
+    def generate(
+        self,
+        request: InteractionRequest,
+        profile: NPCProfile,
+        npc_state: NPCState,
+        world_state: WorldState | tuple[str, ...] = WorldState(),
+        memory_summaries: tuple[str, ...] = (),
+        chronicle_summaries: tuple[str, ...] = (),
+    ) -> InferenceResult: ...
+
+
+@dataclass(frozen=True)
+class InferenceConfig:
+    provider: str = DEFAULT_INFERENCE_PROVIDER
+    model: str = ""
+
+    @classmethod
+    def from_env(cls, environment: Mapping[str, str] | None = None) -> InferenceConfig:
+        source = os.environ if environment is None else environment
+        provider = source.get(ENV_INFERENCE_PROVIDER, DEFAULT_INFERENCE_PROVIDER)
+        model = source.get(ENV_INFERENCE_MODEL, "")
+        return cls(provider=provider.strip().lower(), model=model.strip())
+
+    @property
+    def litellm_enabled(self) -> bool:
+        return self.provider == INFERENCE_PROVIDER_LITELLM and bool(self.model)
+
+
+class LiteLLMConfigurationError(RuntimeError):
+    pass
+
+
+class LiteLLMInferenceError(RuntimeError):
+    pass
 
 
 class DeterministicStubInference:
@@ -75,6 +126,227 @@ class DeterministicStubInference:
             scene_extraction=scene_extraction,
         )
         return InferenceResult(candidate=candidate, inference_mode=INFERENCE_MODE_STUB)
+
+
+class LiteLLMInference:
+    def __init__(
+        self,
+        model: str = DEFAULT_LITELLM_MODEL,
+        completion_fn: Callable[..., Any] | None = None,
+    ) -> None:
+        normalized_model = model.strip()
+        if not normalized_model:
+            raise LiteLLMConfigurationError("LiteLLM model must be configured")
+        if completion_fn is None:
+            try:
+                from litellm import completion as litellm_completion
+            except ImportError as error:
+                raise LiteLLMConfigurationError("LiteLLM is not available") from error
+            completion_fn = litellm_completion
+        self.model = normalized_model
+        self._completion_fn = completion_fn
+
+    def generate(
+        self,
+        request: InteractionRequest,
+        profile: NPCProfile,
+        npc_state: NPCState,
+        world_state: WorldState | tuple[str, ...] = WorldState(),
+        memory_summaries: tuple[str, ...] = (),
+        chronicle_summaries: tuple[str, ...] = (),
+    ) -> InferenceResult:
+        if not isinstance(world_state, WorldState):
+            chronicle_summaries = memory_summaries
+            memory_summaries = world_state
+            world_state = WorldState()
+        grounding_refs = _select_grounding_refs(request, profile, npc_state, world_state)
+        suggested_effects = _build_suggested_effects(
+            request, memory_summaries, chronicle_summaries
+        )
+        scene_extraction = _extract_scene(request)
+        try:
+            response = self._completion_fn(
+                model=self.model,
+                temperature=0,
+                messages=_build_litellm_messages(
+                    request=request,
+                    profile=profile,
+                    npc_state=npc_state,
+                    world_state=world_state,
+                    memory_summaries=memory_summaries,
+                    chronicle_summaries=chronicle_summaries,
+                    grounding_refs=grounding_refs,
+                ),
+            )
+            payload = _parse_litellm_payload(_extract_litellm_content(response))
+            candidate = InteractionResponseCandidate(
+                utterance=payload["utterance"],
+                reaction_intent=payload["reaction_intent"],
+                suggested_state_effects=suggested_effects,
+                grounding_refs=grounding_refs,
+                consistency_notes=payload["consistency_notes"],
+                fallback_used=False,
+                scene_extraction=scene_extraction,
+            )
+            validate_response(request, candidate)
+        except ValidationError as error:
+            raise LiteLLMInferenceError(str(error)) from error
+        except LiteLLMInferenceError:
+            raise
+        except Exception as error:
+            raise LiteLLMInferenceError(str(error)) from error
+        return InferenceResult(candidate=candidate, inference_mode=INFERENCE_MODE_LITELLM)
+
+
+class PrimaryFallbackInference:
+    def __init__(
+        self,
+        primary: InferenceAdapter,
+        fallback: InferenceAdapter | None = None,
+    ) -> None:
+        self.primary = primary
+        self.fallback = DeterministicStubInference() if fallback is None else fallback
+
+    def generate(
+        self,
+        request: InteractionRequest,
+        profile: NPCProfile,
+        npc_state: NPCState,
+        world_state: WorldState | tuple[str, ...] = WorldState(),
+        memory_summaries: tuple[str, ...] = (),
+        chronicle_summaries: tuple[str, ...] = (),
+    ) -> InferenceResult:
+        try:
+            return self.primary.generate(
+                request=request,
+                profile=profile,
+                npc_state=npc_state,
+                world_state=world_state,
+                memory_summaries=memory_summaries,
+                chronicle_summaries=chronicle_summaries,
+            )
+        except Exception:
+            return self.fallback.generate(
+                request=request,
+                profile=profile,
+                npc_state=npc_state,
+                world_state=world_state,
+                memory_summaries=memory_summaries,
+                chronicle_summaries=chronicle_summaries,
+            )
+
+
+def build_inference_adapter(
+    config: InferenceConfig | None = None,
+    completion_fn: Callable[..., Any] | None = None,
+) -> InferenceAdapter:
+    resolved_config = config or InferenceConfig.from_env()
+    fallback = DeterministicStubInference()
+    if not resolved_config.litellm_enabled:
+        return fallback
+    try:
+        primary = LiteLLMInference(
+            model=resolved_config.model,
+            completion_fn=completion_fn,
+        )
+    except LiteLLMConfigurationError:
+        return fallback
+    return PrimaryFallbackInference(primary=primary, fallback=fallback)
+
+
+def _build_litellm_messages(
+    request: InteractionRequest,
+    profile: NPCProfile,
+    npc_state: NPCState,
+    world_state: WorldState,
+    memory_summaries: tuple[str, ...],
+    chronicle_summaries: tuple[str, ...],
+    grounding_refs: tuple[str, ...],
+) -> list[dict[str, str]]:
+    system_prompt = (
+        "You generate a grounded NPC response candidate for a strict game kernel. "
+        "Return JSON only with keys utterance, reaction_intent, consistency_notes. "
+        "Use one of: answer, ask_clarification, accept, decline, accept_with_constraint, redirect. "
+        "Do not claim authoritative world changes. Keep the response concise and grounded in supplied facts."
+    )
+    user_payload = {
+        "request": {
+            "request_id": request.request_id,
+            "scene_id": request.scene_id,
+            "action_type": request.player_action.action_type,
+            "player_utterance": request.player_action.utterance,
+            "addressed_npc_id": request.addressed_npc_id,
+        },
+        "profile": {
+            "npc_id": profile.npc_id,
+            "persona_summary": profile.persona_summary,
+            "behavior_constraints": list(profile.behavior_constraints),
+            "speaking_style_tags": list(profile.speaking_style_tags),
+        },
+        "npc_state": npc_state.to_dict(),
+        "world_state": world_state.to_dict(),
+        "memory_summaries": list(memory_summaries),
+        "chronicle_summaries": list(chronicle_summaries),
+        "grounding_refs": list(grounding_refs),
+    }
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": json.dumps(user_payload)},
+    ]
+
+
+def _extract_litellm_content(response: Any) -> str:
+    if isinstance(response, dict):
+        choices = response.get("choices", ())
+        if not choices:
+            raise LiteLLMInferenceError("LiteLLM returned no choices")
+        message = choices[0].get("message", {})
+        content = message.get("content", "")
+    else:
+        choices = getattr(response, "choices", ())
+        if not choices:
+            raise LiteLLMInferenceError("LiteLLM returned no choices")
+        message = getattr(choices[0], "message", None)
+        if message is None:
+            raise LiteLLMInferenceError("LiteLLM returned no message")
+        content = getattr(message, "content", "")
+    if isinstance(content, list):
+        joined_parts = []
+        for item in content:
+            if isinstance(item, dict):
+                joined_parts.append(str(item.get("text", "")))
+            else:
+                joined_parts.append(str(getattr(item, "text", "")))
+        content = "".join(joined_parts)
+    normalized_content = str(content).strip()
+    if not normalized_content:
+        raise LiteLLMInferenceError("LiteLLM returned empty content")
+    return normalized_content
+
+
+def _parse_litellm_payload(content: str) -> dict[str, str | tuple[str, ...]]:
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError as error:
+        raise LiteLLMInferenceError("LiteLLM response was not valid JSON") from error
+    utterance = str(parsed.get("utterance", "")).strip()
+    reaction_intent = str(parsed.get("reaction_intent", "")).strip()
+    raw_notes = parsed.get("consistency_notes", ())
+    if isinstance(raw_notes, str):
+        consistency_notes = (raw_notes.strip(),) if raw_notes.strip() else ()
+    else:
+        consistency_notes = tuple(
+            str(note).strip() for note in raw_notes if str(note).strip()
+        )
+    if not utterance or not reaction_intent:
+        raise LiteLLMInferenceError("LiteLLM response omitted required fields")
+    if not consistency_notes:
+        consistency_notes = ("Response generated from LiteLLM prompt context",)
+    return {
+        "utterance": utterance,
+        "reaction_intent": reaction_intent,
+        "consistency_notes": consistency_notes,
+    }
 
 
 def _select_grounding_refs(
@@ -228,3 +500,16 @@ def _build_suggested_effects(
         )
         return proposal_effect, memory_effect
     return (proposal_effect,)
+
+
+__all__ = [
+    "DeterministicStubInference",
+    "InferenceAdapter",
+    "InferenceConfig",
+    "InferenceResult",
+    "LiteLLMConfigurationError",
+    "LiteLLMInference",
+    "LiteLLMInferenceError",
+    "PrimaryFallbackInference",
+    "build_inference_adapter",
+]

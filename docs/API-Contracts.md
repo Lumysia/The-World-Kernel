@@ -39,6 +39,17 @@ Recommended entrypoints:
 
 Compatibility wrappers remain available through [`handle_interaction()`](../world_kernel/api.py:53) and [`handle_world_event()`](../world_kernel/api.py:59). They now delegate to the reusable adapter object rather than defining a separate boundary.
 
+## Inference provider configuration
+
+Interaction handling still depends on a narrow `generate()`-compatible inference adapter. Runtime selection is environment-driven:
+
+| Environment variable | Meaning |
+| --- | --- |
+| `WORLD_KERNEL_INFERENCE_PROVIDER` | Set to `litellm` to enable LiteLLM as the primary provider |
+| `WORLD_KERNEL_INFERENCE_MODEL` | LiteLLM model string such as `openai/gpt-4o-mini` |
+
+If these variables are absent or LiteLLM fails, [`create_service()`](../world_kernel/api.py:50) falls back to [`DeterministicStubInference`](../world_kernel/inference.py:40). Returned outputs still pass through the same response validation and non-authoritative policy checks.
+
 ## Implemented contract surface
 
 The implemented request paths parse dictionary payloads in [`parse_interaction_request()`](../world_kernel/contracts.py:22) and [`parse_world_event_request()`](../world_kernel/contracts.py:95), pass them through the application layer, and return serializable envelopes.

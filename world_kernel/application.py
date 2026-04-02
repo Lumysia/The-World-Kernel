@@ -56,7 +56,7 @@ from world_kernel.domain import WorldEventEnvelope
 from world_kernel.domain import WorldEventRequest
 from world_kernel.domain import WorldIncident
 from world_kernel.domain import WorldState
-from world_kernel.inference import DeterministicStubInference
+from world_kernel.inference import InferenceAdapter
 from world_kernel.persistence import FileKernelStore
 from world_kernel.validation import ValidationError
 from world_kernel.validation import validate_request
@@ -67,7 +67,7 @@ from world_kernel.validation import validate_world_event
 @dataclass
 class InteractionService:
     store: FileKernelStore
-    inference_adapter: DeterministicStubInference
+    inference_adapter: InferenceAdapter
 
     def handle(self, request: InteractionRequest) -> ResponseEnvelope:
         started_at = perf_counter()

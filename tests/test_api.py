@@ -8,6 +8,8 @@ from world_kernel.api import handle_interaction
 from world_kernel.api import handle_world_event
 from world_kernel.contracts import parse_interaction_request
 from world_kernel.contracts import parse_world_event_request
+from world_kernel.inference import DeterministicStubInference
+from world_kernel.inference import PrimaryFallbackInference
 
 
 class ApiTestCase(unittest.TestCase):
@@ -15,6 +17,22 @@ class ApiTestCase(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             adapter = create_adapter(data_path=Path(temp_dir))
             self.assertIsInstance(adapter, WorldKernelAdapter)
+
+    def test_create_adapter_uses_stub_inference_when_environment_is_unconfigured(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter = create_adapter(data_path=Path(temp_dir), environment={})
+            self.assertIsInstance(adapter.service.inference_adapter, DeterministicStubInference)
+
+    def test_create_adapter_prefers_litellm_with_stub_fallback_when_configured(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter = create_adapter(
+                data_path=Path(temp_dir),
+                environment={
+                    "WORLD_KERNEL_INFERENCE_PROVIDER": "litellm",
+                    "WORLD_KERNEL_INFERENCE_MODEL": "openai/gpt-4o-mini",
+                },
+            )
+            self.assertIsInstance(adapter.service.inference_adapter, PrimaryFallbackInference)
 
     def test_handle_interaction_returns_serializable_response(self) -> None:
         payload = {

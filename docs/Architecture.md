@@ -22,7 +22,7 @@ The core runtime path is:
 | [`world_kernel/contracts.py`](../world_kernel/contracts.py) | Parse transport-neutral payloads into domain objects |
 | [`world_kernel/application.py`](../world_kernel/application.py) | Main orchestration flow |
 | [`world_kernel/domain.py`](../world_kernel/domain.py) | Core request, response, trace, and memory models |
-| [`world_kernel/inference.py`](../world_kernel/inference.py) | Deterministic stub or local inference adapter boundary |
+| [`world_kernel/inference.py`](../world_kernel/inference.py) | Deterministic stub, optional LiteLLM adapter, and fallback composition |
 | [`world_kernel/persistence.py`](../world_kernel/persistence.py) | File-backed trace and memory storage |
 | [`world_kernel/validation.py`](../world_kernel/validation.py) | Input and policy validation rules |
 | [`world_kernel/evaluation.py`](../world_kernel/evaluation.py) | Evaluation-facing helpers |
@@ -43,6 +43,10 @@ The kernel may not:
 - declare authoritative world changes as completed
 - own canonical scene, inventory, quest, or simulation state
 - replace the engine as the runtime authority
+
+## Inference selection
+
+[`create_service()`](../world_kernel/api.py) builds a minimal `generate()`-compatible adapter. By default this is the deterministic stub. If `WORLD_KERNEL_INFERENCE_PROVIDER=litellm` and `WORLD_KERNEL_INFERENCE_MODEL` are set, the runtime uses LiteLLM as the primary provider and keeps the deterministic stub as an in-process fallback. This preserves offline-safe behavior for local development, tests, invalid provider responses, and unconfigured deployments.
 
 ## Persistence
 

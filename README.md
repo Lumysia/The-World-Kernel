@@ -16,7 +16,7 @@ Implemented in the current repository:
 - reusable adapter boundary through [`WorldKernelAdapter`](world_kernel/api.py:24) and [`create_adapter()`](world_kernel/api.py:49)
 - direct Python integration through [`handle_interaction()`](world_kernel/api.py:26)
 - CLI execution through [`main()`](world_kernel/cli.py:28)
-- deterministic stub-backed inference path
+- optional LiteLLM-backed inference with deterministic fallback
 - validation, policy checks, trace capture, and local file persistence
 
 Out of scope for the current MVP:
@@ -47,6 +47,17 @@ Artifacts are written to [`.world_kernel/`](.world_kernel).
 ```bash
 uv run python -m unittest discover -s tests -v
 ```
+
+## Optional LiteLLM inference
+
+The default runtime path remains deterministic. To enable LiteLLM as the primary inference provider, configure these environment variables before calling [`create_adapter()`](world_kernel/api.py), [`create_service()`](world_kernel/api.py), [`handle_interaction()`](world_kernel/api.py), or the CLI entrypoint.
+
+```bash
+export WORLD_KERNEL_INFERENCE_PROVIDER=litellm
+export WORLD_KERNEL_INFERENCE_MODEL=openai/gpt-4o-mini
+```
+
+When LiteLLM is configured, the backend will attempt a LiteLLM completion first and will fall back to [`DeterministicStubInference.generate()`](world_kernel/inference.py:78) if LiteLLM is unavailable, unconfigured, returns invalid output, or raises an error. Existing validation and engine-authoritative response constraints still apply after generation.
 
 ## Current interface status
 

@@ -9,6 +9,7 @@ engine or mod bridges that need a narrow stable surface.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,8 @@ from world_kernel.domain import InteractionRequest
 from world_kernel.domain import ResponseEnvelope
 from world_kernel.domain import WorldEventEnvelope
 from world_kernel.domain import WorldEventRequest
-from world_kernel.inference import DeterministicStubInference
+from world_kernel.inference import InferenceConfig
+from world_kernel.inference import build_inference_adapter
 from world_kernel.persistence import FileKernelStore
 
 
@@ -47,28 +49,42 @@ class WorldKernelAdapter:
         return self.service.ingest_world_event(request)
 
 
-def create_service(data_path: Path | None = None) -> InteractionService:
+def create_service(
+    data_path: Path | None = None,
+    environment: Mapping[str, str] | None = None,
+) -> InteractionService:
     storage_path = data_path if data_path is not None else Path(".world_kernel")
     return InteractionService(
         store=FileKernelStore(storage_path),
-        inference_adapter=DeterministicStubInference(),
+        inference_adapter=build_inference_adapter(
+            config=InferenceConfig.from_env(environment)
+        ),
     )
 
 
-def create_adapter(data_path: Path | None = None) -> WorldKernelAdapter:
-    return WorldKernelAdapter(service=create_service(data_path=data_path))
+def create_adapter(
+    data_path: Path | None = None,
+    environment: Mapping[str, str] | None = None,
+) -> WorldKernelAdapter:
+    return WorldKernelAdapter(
+        service=create_service(data_path=data_path, environment=environment)
+    )
 
 
 def handle_interaction(
-    payload: dict[str, Any], data_path: Path | None = None
+    payload: dict[str, Any],
+    data_path: Path | None = None,
+    environment: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    return create_adapter(data_path=data_path).respond(payload)
+    return create_adapter(data_path=data_path, environment=environment).respond(payload)
 
 
 def handle_world_event(
-    payload: dict[str, Any], data_path: Path | None = None
+    payload: dict[str, Any],
+    data_path: Path | None = None,
+    environment: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    return create_adapter(data_path=data_path).ingest_event(payload)
+    return create_adapter(data_path=data_path, environment=environment).ingest_event(payload)
 
 
 __all__ = [

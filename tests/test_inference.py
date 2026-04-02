@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock
 
 from world_kernel.domain import InteractionRequest
 from world_kernel.domain import KernelOptions
@@ -15,11 +16,16 @@ from world_kernel.domain import WorldBibleEntry
 from world_kernel.domain import WorldEntity
 from world_kernel.domain import WorldSnapshot
 from world_kernel.inference import DeterministicStubInference
+from world_kernel.inference import InferenceConfig
+from world_kernel.inference import LiteLLMInference
+from world_kernel.inference import PrimaryFallbackInference
+from world_kernel.inference import build_inference_adapter
+from world_kernel.inference import DeterministicStubInference
 
 
 class InferenceTestCase(unittest.TestCase):
-    def test_deterministic_stub_returns_grounded_candidate(self) -> None:
-        request = InteractionRequest(
+    def _build_request(self) -> InteractionRequest:
+        return InteractionRequest(
             request_id="req-1",
             timestamp="2026-04-01T19:15:00Z",
             scene_id="forge",
@@ -46,13 +52,17 @@ class InferenceTestCase(unittest.TestCase):
             ),
             options=KernelOptions(),
         )
-        profile = NPCProfile(
+
+    def _build_profile(self) -> NPCProfile:
+        return NPCProfile(
             npc_id="npc.1",
             persona_summary="Mira values quality",
             behavior_constraints=("Stay grounded",),
             speaking_style_tags=(),
         )
-        npc_state = NPCState(
+
+    def _build_npc_state(self) -> NPCState:
+        return NPCState(
             npc_id="npc.1",
             goals=(NPCGoal(summary="Address the player's request_service"),),
             obligations=(
@@ -75,6 +85,11 @@ class InferenceTestCase(unittest.TestCase):
             ),
             values=(NPCValue(principle="Mira values quality"),),
         )
+
+    def test_deterministic_stub_returns_grounded_candidate(self) -> None:
+        request = self._build_request()
+        profile = self._build_profile()
+        npc_state = self._build_npc_state()
         result = DeterministicStubInference().generate(request, profile, npc_state, (), ())
         self.assertTrue(result.candidate.fallback_used)
         self.assertEqual(result.inference_mode, "stub")
@@ -89,30 +104,8 @@ class InferenceTestCase(unittest.TestCase):
         )
 
     def test_deterministic_stub_adds_chronicle_continuity_note(self) -> None:
-        request = InteractionRequest(
-            request_id="req-1",
-            timestamp="2026-04-01T19:15:00Z",
-            scene_id="forge",
-            player_action=PlayerAction(
-                "request_service", "Can you repair this?", "npc.1"
-            ),
-            addressed_npc_id="npc.1",
-            world_snapshot=WorldSnapshot(
-                scene_summary="Forge",
-                entities=(
-                    WorldEntity("npc.1", "npc", "Mira", (), ("Mira values quality",)),
-                ),
-                world_facts=("The forge closes at sundown",),
-            ),
-            world_bible=WorldBible(),
-            options=KernelOptions(),
-        )
-        profile = NPCProfile(
-            npc_id="npc.1",
-            persona_summary="Mira values quality",
-            behavior_constraints=("Stay grounded",),
-            speaking_style_tags=(),
-        )
+        request = self._build_request()
+        profile = self._build_profile()
         npc_state = NPCState(
             npc_id="npc.1",
             goals=(NPCGoal(summary="Address the player's request_service"),),
@@ -184,6 +177,81 @@ class InferenceTestCase(unittest.TestCase):
         result = DeterministicStubInference().generate(request, profile, npc_state, (), ())
         self.assertEqual(result.candidate.reaction_intent, "ask_clarification")
         self.assertIn("asks for a clearer, safer request", result.candidate.utterance)
+
+    def test_inference_config_reads_litellm_environment(self) -> None:
+        config = InferenceConfig.from_env(
+            {
+                "WORLD_KERNEL_INFERENCE_PROVIDER": "litellm",
+                "WORLD_KERNEL_INFERENCE_MODEL": "openai/gpt-4o-mini",
+            }
+        )
+        self.assertTrue(config.litellm_enabled)
+        self.assertEqual(config.provider, "litellm")
+        self.assertEqual(config.model, "openai/gpt-4o-mini")
+
+    def test_build_inference_adapter_returns_stub_when_unconfigured(self) -> None:
+        adapter = build_inference_adapter(config=InferenceConfig())
+        self.assertIsInstance(adapter, DeterministicStubInference)
+
+    def test_litellm_inference_returns_candidate_from_json_response(self) -> None:
+        request = self._build_request()
+        profile = self._build_profile()
+        npc_state = self._build_npc_state()
+        completion_fn = Mock(
+            return_value={
+                "choices": [
+                    {
+                        "message": {
+                            "content": '{"utterance": "Mira can help before sundown if the repair stays modest.", "reaction_intent": "accept_with_constraint", "consistency_notes": ["Response reflects Mira\'s caution about rushed work"]}'
+                        }
+                    }
+                ]
+            }
+        )
+        result = LiteLLMInference(
+            model="openai/gpt-4o-mini",
+            completion_fn=completion_fn,
+        ).generate(request, profile, npc_state)
+        self.assertEqual(result.inference_mode, "litellm")
+        self.assertFalse(result.candidate.fallback_used)
+        self.assertEqual(result.candidate.reaction_intent, "accept_with_constraint")
+        self.assertGreaterEqual(len(result.candidate.grounding_refs), 1)
+
+    def test_primary_fallback_inference_uses_stub_when_primary_errors(self) -> None:
+        request = self._build_request()
+        profile = self._build_profile()
+        npc_state = self._build_npc_state()
+        primary = LiteLLMInference(
+            model="openai/gpt-4o-mini",
+            completion_fn=Mock(side_effect=RuntimeError("provider error")),
+        )
+        adapter = PrimaryFallbackInference(primary=primary)
+        result = adapter.generate(request, profile, npc_state)
+        self.assertEqual(result.inference_mode, "stub")
+        self.assertTrue(result.candidate.fallback_used)
+
+    def test_primary_fallback_inference_uses_stub_when_primary_response_is_invalid(self) -> None:
+        request = self._build_request()
+        profile = self._build_profile()
+        npc_state = self._build_npc_state()
+        primary = LiteLLMInference(
+            model="openai/gpt-4o-mini",
+            completion_fn=Mock(
+                return_value={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": '{"utterance": "World state changed.", "reaction_intent": "accept", "consistency_notes": ["invalid"]}'
+                            }
+                        }
+                    ]
+                }
+            ),
+        )
+        adapter = PrimaryFallbackInference(primary=primary)
+        result = adapter.generate(request, profile, npc_state)
+        self.assertEqual(result.inference_mode, "stub")
+        self.assertTrue(result.candidate.fallback_used)
 
 
 if __name__ == "__main__":

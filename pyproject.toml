@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Lean Python MVP for grounded NPC interaction orchestration"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "litellm>=1.83.0",
+]
 
 [dependency-groups]
 dev = [
