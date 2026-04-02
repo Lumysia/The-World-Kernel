@@ -24,7 +24,9 @@ def parse_interaction_request(payload: dict[str, Any]) -> InteractionRequest:
         action_type=str(player_action_payload.get("action_type", "")),
         utterance=str(player_action_payload.get("utterance", "")),
         target_entity_id=str(player_action_payload.get("target_entity_id", "")),
-        player_intent_tags=tuple(str(tag) for tag in player_action_payload.get("player_intent_tags", [])),
+        player_intent_tags=tuple(
+            str(tag) for tag in player_action_payload.get("player_intent_tags", [])
+        ),
     )
 
     world_snapshot_payload = dict(payload.get("world_snapshot", {}))
@@ -41,7 +43,9 @@ def parse_interaction_request(payload: dict[str, Any]) -> InteractionRequest:
     world_snapshot = WorldSnapshot(
         scene_summary=str(world_snapshot_payload.get("scene_summary", "")),
         entities=entities,
-        world_facts=tuple(str(fact) for fact in world_snapshot_payload.get("world_facts", [])),
+        world_facts=tuple(
+            str(fact) for fact in world_snapshot_payload.get("world_facts", [])
+        ),
     )
 
     world_bible_payload = dict(payload.get("world_bible", {}))
@@ -51,7 +55,10 @@ def parse_interaction_request(payload: dict[str, Any]) -> InteractionRequest:
                 topic_id=str(entry_payload.get("topic_id", "")),
                 title=str(entry_payload.get("title", "")),
                 facts=tuple(str(fact) for fact in entry_payload.get("facts", [])),
-                related_entity_ids=tuple(str(entity_id) for entity_id in entry_payload.get("related_entity_ids", [])),
+                related_entity_ids=tuple(
+                    str(entity_id)
+                    for entity_id in entry_payload.get("related_entity_ids", [])
+                ),
             )
             for entry_payload in world_bible_payload.get("entries", [])
         )

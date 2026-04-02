@@ -15,8 +15,12 @@ from world_kernel.api import handle_interaction
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run the World Kernel MVP interaction flow")
-    parser.add_argument("--input", required=True, help="Path to a JSON interaction request")
+    parser = argparse.ArgumentParser(
+        description="Run the World Kernel MVP interaction flow"
+    )
+    parser.add_argument(
+        "--input", required=True, help="Path to a JSON interaction request"
+    )
     parser.add_argument(
         "--data-dir",
         default=".world_kernel",

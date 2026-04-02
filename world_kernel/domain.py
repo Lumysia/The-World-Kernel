@@ -215,7 +215,9 @@ class InteractionResponseCandidate:
         payload = {
             "utterance": self.utterance,
             "reaction_intent": self.reaction_intent,
-            "suggested_state_effects": [effect.to_dict() for effect in self.suggested_state_effects],
+            "suggested_state_effects": [
+                effect.to_dict() for effect in self.suggested_state_effects
+            ],
             "grounding_refs": list(self.grounding_refs),
             "consistency_notes": list(self.consistency_notes),
             "fallback_used": self.fallback_used,
@@ -250,7 +252,9 @@ class InteractionTrace:
             "status": self.status,
             "inference_mode": self.inference_mode,
             "latency_ms": self.latency_ms,
-            "policy_checks": [check.name for check in self.policy_checks if check.passed],
+            "policy_checks": [
+                check.name for check in self.policy_checks if check.passed
+            ],
             "policy_results": [check.to_dict() for check in self.policy_checks],
             "created_at": self.created_at,
         }

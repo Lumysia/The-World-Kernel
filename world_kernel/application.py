@@ -43,7 +43,9 @@ class InteractionService:
         policy_checks: list[PolicyCheckResult] = []
         try:
             policy_checks.extend(validate_request(request))
-            memory_records = self.store.load_recent_memory(request.addressed_npc_id, DEFAULT_MEMORY_LIMIT)
+            memory_records = self.store.load_recent_memory(
+                request.addressed_npc_id, DEFAULT_MEMORY_LIMIT
+            )
             profile = self._build_profile(request)
             inference_result = self.inference_adapter.generate(
                 request=request,
@@ -60,7 +62,9 @@ class InteractionService:
                 started_at=started_at,
             )
             self.store.save_trace(trace)
-            self.store.save_memory(self._build_memory_record(request, inference_result.candidate.utterance))
+            self.store.save_memory(
+                self._build_memory_record(request, inference_result.candidate.utterance)
+            )
             return ResponseEnvelope(
                 request_id=request.request_id,
                 status=STATUS_OK,
@@ -120,8 +124,12 @@ class InteractionService:
                 behavior_constraints=("Stay grounded in supplied facts",),
                 speaking_style_tags=(),
             )
-        persona_summary = "; ".join(npc_entity.facts) if npc_entity.facts else npc_entity.display_name
-        world_bible_facts = request.world_bible.facts_for_entity(request.addressed_npc_id)
+        persona_summary = (
+            "; ".join(npc_entity.facts) if npc_entity.facts else npc_entity.display_name
+        )
+        world_bible_facts = request.world_bible.facts_for_entity(
+            request.addressed_npc_id
+        )
         if world_bible_facts:
             persona_summary = "; ".join((persona_summary, *world_bible_facts))
         behavior_constraints = (
@@ -135,7 +143,9 @@ class InteractionService:
             speaking_style_tags=npc_entity.state_tags,
         )
 
-    def _build_memory_record(self, request: InteractionRequest, utterance: str) -> MemoryRecord:
+    def _build_memory_record(
+        self, request: InteractionRequest, utterance: str
+    ) -> MemoryRecord:
         return MemoryRecord(
             memory_id=str(uuid4()),
             npc_id=request.addressed_npc_id,
@@ -166,4 +176,9 @@ class InteractionService:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return (
+        datetime.now(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )

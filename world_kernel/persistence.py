@@ -81,33 +81,43 @@ class FileKernelStore:
                     source_request_id=str(payload["source_request_id"]),
                     salience=int(payload["salience"]),
                     created_at=str(payload["created_at"]),
-                    record_type=str(payload.get("record_type", MEMORY_RECORD_TYPE_EPISODIC)),
+                    record_type=str(
+                        payload.get("record_type", MEMORY_RECORD_TYPE_EPISODIC)
+                    ),
                 )
             )
-        matching_records.sort(key=lambda record: (record.salience, record.created_at), reverse=True)
+        matching_records.sort(
+            key=lambda record: (record.salience, record.created_at), reverse=True
+        )
         return matching_records
 
     def _compact_memory_for_npc(self, npc_id: str) -> None:
         memory_records = self._load_memory_records_for_npc(npc_id)
         if len(memory_records) <= DEFAULT_MEMORY_RETENTION_LIMIT:
             return
-        retained_records = memory_records[: DEFAULT_MEMORY_RETENTION_LIMIT - 1]
         compacted_records = memory_records[DEFAULT_MEMORY_RETENTION_LIMIT - 1 :]
         summary_record = MemoryRecord(
             memory_id=str(uuid4()),
             npc_id=npc_id,
             summary=_summarize_memory_records(compacted_records),
             source_request_id=compacted_records[0].source_request_id,
-            salience=max(record.salience for record in compacted_records) + MEMORY_COMPACTION_SALIENCE_BONUS,
+            salience=max(record.salience for record in compacted_records)
+            + MEMORY_COMPACTION_SALIENCE_BONUS,
             created_at=max(record.created_at for record in compacted_records),
             record_type=MEMORY_RECORD_TYPE_SUMMARY,
         )
         for memory_record in compacted_records:
-            file_path = self._memory_path / f"{memory_record.memory_id}{TRACE_FILE_EXTENSION}"
+            file_path = (
+                self._memory_path / f"{memory_record.memory_id}{TRACE_FILE_EXTENSION}"
+            )
             if file_path.exists():
                 file_path.unlink()
-        summary_path = self._memory_path / f"{summary_record.memory_id}{TRACE_FILE_EXTENSION}"
-        summary_path.write_text(json.dumps(summary_record.to_dict(), indent=2), encoding="utf-8")
+        summary_path = (
+            self._memory_path / f"{summary_record.memory_id}{TRACE_FILE_EXTENSION}"
+        )
+        summary_path.write_text(
+            json.dumps(summary_record.to_dict(), indent=2), encoding="utf-8"
+        )
 
 
 def _summarize_memory_records(memory_records: list[MemoryRecord]) -> str:

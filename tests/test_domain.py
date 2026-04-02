@@ -25,8 +25,19 @@ class DomainTestCase(unittest.TestCase):
             scene_id="forge",
             player_action=PlayerAction("dialogue", "Hello", "npc.1", ("greet",)),
             addressed_npc_id="npc.1",
-            world_snapshot=WorldSnapshot("Forge", (WorldEntity("npc.1", "npc", "Mira"),), ("Fact",)),
-            world_bible=WorldBible((WorldBibleEntry("topic-1", "Forge Rules", ("Mira keeps the forge orderly",), ("npc.1",)),)),
+            world_snapshot=WorldSnapshot(
+                "Forge", (WorldEntity("npc.1", "npc", "Mira"),), ("Fact",)
+            ),
+            world_bible=WorldBible(
+                (
+                    WorldBibleEntry(
+                        "topic-1",
+                        "Forge Rules",
+                        ("Mira keeps the forge orderly",),
+                        ("npc.1",),
+                    ),
+                )
+            ),
             recent_history=(DialogueTurn("player", "Hello"),),
             options=KernelOptions(),
         )
@@ -34,16 +45,27 @@ class DomainTestCase(unittest.TestCase):
         self.assertEqual(serialized["request_id"], "req-1")
         self.assertEqual(serialized["player_action"]["target_entity_id"], "npc.1")
         self.assertEqual(serialized["recent_history"][0]["speaker"], "player")
-        self.assertEqual(serialized["world_bible"]["entries"][0]["title"], "Forge Rules")
+        self.assertEqual(
+            serialized["world_bible"]["entries"][0]["title"], "Forge Rules"
+        )
 
     def test_world_bible_can_lookup_facts_for_entity(self) -> None:
         world_bible = WorldBible(
             (
-                WorldBibleEntry("topic-1", "Forge Rules", ("Mira keeps the forge orderly",), ("npc.1",)),
-                WorldBibleEntry("topic-2", "Town Lore", ("The square is busiest at dusk",), ()),
+                WorldBibleEntry(
+                    "topic-1",
+                    "Forge Rules",
+                    ("Mira keeps the forge orderly",),
+                    ("npc.1",),
+                ),
+                WorldBibleEntry(
+                    "topic-2", "Town Lore", ("The square is busiest at dusk",), ()
+                ),
             )
         )
-        self.assertEqual(world_bible.facts_for_entity("npc.1"), ("Mira keeps the forge orderly",))
+        self.assertEqual(
+            world_bible.facts_for_entity("npc.1"), ("Mira keeps the forge orderly",)
+        )
 
     def test_scene_extraction_serializes_triples(self) -> None:
         extraction = SceneExtraction(

@@ -28,7 +28,13 @@ from world_kernel.domain import PolicyCheckResult
 
 
 class ValidationError(Exception):
-    def __init__(self, code: str, message: str, details: dict[str, object], retryable: bool = False) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        details: dict[str, object],
+        retryable: bool = False,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
@@ -59,7 +65,13 @@ def validate_request(request: InteractionRequest) -> list[PolicyCheckResult]:
             message="addressed_npc_id must refer to an NPC entity",
             details={"addressed_npc_id": request.addressed_npc_id},
         )
-    return [PolicyCheckResult(name=POLICY_CHECK_NPC_TARGET_VALID, passed=True, detail="NPC target resolved")]
+    return [
+        PolicyCheckResult(
+            name=POLICY_CHECK_NPC_TARGET_VALID,
+            passed=True,
+            detail="NPC target resolved",
+        )
+    ]
 
 
 def validate_response(
@@ -97,7 +109,8 @@ def validate_response(
     return [
         PolicyCheckResult(
             name=POLICY_CHECK_GROUNDING_PRESENT,
-            passed=not request.options.strict_grounding or bool(candidate.grounding_refs),
+            passed=not request.options.strict_grounding
+            or bool(candidate.grounding_refs),
             detail="Grounding references present when required",
         ),
         PolicyCheckResult(
@@ -164,7 +177,10 @@ def _validate_snapshot_size(request: InteractionRequest) -> None:
             raise ValidationError(
                 code="INVALID_REQUEST",
                 message="entity facts exceed the bounded MVP limit",
-                details={"entity_id": entity.entity_id, "max_entity_facts": MAX_ENTITY_FACTS},
+                details={
+                    "entity_id": entity.entity_id,
+                    "max_entity_facts": MAX_ENTITY_FACTS,
+                },
             )
 
 
@@ -182,7 +198,10 @@ def _validate_world_bible(request: InteractionRequest) -> None:
             raise ValidationError(
                 code="INVALID_REQUEST",
                 message="world_bible entry facts exceed the bounded MVP limit",
-                details={"topic_id": entry.topic_id, "max_world_bible_entry_facts": MAX_WORLD_BIBLE_ENTRY_FACTS},
+                details={
+                    "topic_id": entry.topic_id,
+                    "max_world_bible_entry_facts": MAX_WORLD_BIBLE_ENTRY_FACTS,
+                },
             )
 
 

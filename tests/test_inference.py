@@ -17,15 +17,26 @@ class InferenceTestCase(unittest.TestCase):
             request_id="req-1",
             timestamp="2026-04-01T19:15:00Z",
             scene_id="forge",
-            player_action=PlayerAction("request_service", "Can you repair this?", "npc.1"),
+            player_action=PlayerAction(
+                "request_service", "Can you repair this?", "npc.1"
+            ),
             addressed_npc_id="npc.1",
             world_snapshot=WorldSnapshot(
                 scene_summary="Forge",
-                entities=(WorldEntity("npc.1", "npc", "Mira", (), ("Mira values quality",)),),
+                entities=(
+                    WorldEntity("npc.1", "npc", "Mira", (), ("Mira values quality",)),
+                ),
                 world_facts=("The forge closes at sundown",),
             ),
             world_bible=WorldBible(
-                (WorldBibleEntry("forge-rules", "Forge Rules", ("Mira avoids rushed masterwork promises",), ("npc.1",)),)
+                (
+                    WorldBibleEntry(
+                        "forge-rules",
+                        "Forge Rules",
+                        ("Mira avoids rushed masterwork promises",),
+                        ("npc.1",),
+                    ),
+                )
             ),
             options=KernelOptions(),
         )
@@ -40,7 +51,9 @@ class InferenceTestCase(unittest.TestCase):
         self.assertEqual(result.inference_mode, "stub")
         self.assertGreaterEqual(len(result.candidate.grounding_refs), 1)
         self.assertIsNotNone(result.candidate.scene_extraction)
-        self.assertEqual(result.candidate.scene_extraction.triples[1].relation, "requests")
+        scene_extraction = result.candidate.scene_extraction
+        assert scene_extraction is not None
+        self.assertEqual(scene_extraction.triples[1].relation, "requests")
 
 
 if __name__ == "__main__":

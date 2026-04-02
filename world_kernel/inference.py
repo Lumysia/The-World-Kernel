@@ -60,7 +60,9 @@ class DeterministicStubInference:
         return InferenceResult(candidate=candidate, inference_mode=INFERENCE_MODE_STUB)
 
 
-def _select_grounding_refs(request: InteractionRequest, profile: NPCProfile) -> tuple[str, ...]:
+def _select_grounding_refs(
+    request: InteractionRequest, profile: NPCProfile
+) -> tuple[str, ...]:
     npc_entity = request.world_snapshot.find_entity(request.addressed_npc_id)
     npc_facts = npc_entity.facts if npc_entity is not None else ()
     world_bible_facts = request.world_bible.facts_for_entity(request.addressed_npc_id)
@@ -83,7 +85,9 @@ def _build_response_parts(
     grounding_refs: tuple[str, ...],
 ) -> tuple[str, str, tuple[str, ...]]:
     npc_entity = request.world_snapshot.find_entity(request.addressed_npc_id)
-    display_name = npc_entity.display_name if npc_entity is not None else request.addressed_npc_id
+    display_name = (
+        npc_entity.display_name if npc_entity is not None else request.addressed_npc_id
+    )
     first_fact = grounding_refs[0] if grounding_refs else "the current scene"
     persona_note = f"Response reflects {display_name}'s persona summary"
     if request.player_action.action_type == "ask_question":
@@ -96,25 +100,48 @@ def _build_response_parts(
         utterance = f"{display_name} considers the offer in light of {first_fact} and responds cautiously."
         reaction_intent = REACTION_INTENT_ASK_CLARIFICATION
     else:
-        utterance = f"{display_name} responds with care and stays grounded in {first_fact}."
-        reaction_intent = REACTION_INTENT_DECLINE if "conflict" in request.player_action.utterance.lower() else REACTION_INTENT_ANSWER
+        utterance = (
+            f"{display_name} responds with care and stays grounded in {first_fact}."
+        )
+        reaction_intent = (
+            REACTION_INTENT_DECLINE
+            if "conflict" in request.player_action.utterance.lower()
+            else REACTION_INTENT_ANSWER
+        )
     consistency_notes = [persona_note]
     if memory_summaries:
         consistency_notes.append("Response incorporates recent kernel memory")
     else:
-        consistency_notes.append("Response relies on snapshot facts without prior memory")
+        consistency_notes.append(
+            "Response relies on snapshot facts without prior memory"
+        )
     return utterance, reaction_intent, tuple(consistency_notes)
 
 
 def _extract_scene(request: InteractionRequest) -> SceneExtraction:
     npc_entity = request.world_snapshot.find_entity(request.addressed_npc_id)
-    npc_name = npc_entity.display_name if npc_entity is not None else request.addressed_npc_id
-    scene_parameters: list[str] = [request.world_snapshot.scene_summary, request.scene_id]
-    relevant_world_bible_titles = [entry.title for entry in request.world_bible.entries if request.addressed_npc_id in entry.related_entity_ids]
+    npc_name = (
+        npc_entity.display_name if npc_entity is not None else request.addressed_npc_id
+    )
+    scene_parameters: list[str] = [
+        request.world_snapshot.scene_summary,
+        request.scene_id,
+    ]
+    relevant_world_bible_titles = [
+        entry.title
+        for entry in request.world_bible.entries
+        if request.addressed_npc_id in entry.related_entity_ids
+    ]
     scene_parameters.extend(relevant_world_bible_titles)
     triples = [
-        SceneTriple(subject=npc_name, relation=SCENE_RELATION_LOCATED_IN, object_value=request.scene_id),
-        SceneTriple(subject="player", relation=SCENE_RELATION_REQUESTS, object_value=npc_name),
+        SceneTriple(
+            subject=npc_name,
+            relation=SCENE_RELATION_LOCATED_IN,
+            object_value=request.scene_id,
+        ),
+        SceneTriple(
+            subject="player", relation=SCENE_RELATION_REQUESTS, object_value=npc_name
+        ),
     ]
     if relevant_world_bible_titles:
         triples.append(
@@ -124,7 +151,9 @@ def _extract_scene(request: InteractionRequest) -> SceneExtraction:
                 object_value=npc_name,
             )
         )
-    return SceneExtraction(scene_parameters=tuple(scene_parameters), triples=tuple(triples))
+    return SceneExtraction(
+        scene_parameters=tuple(scene_parameters), triples=tuple(triples)
+    )
 
 
 def _build_suggested_effects(

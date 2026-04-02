@@ -24,9 +24,18 @@ class EvaluationTestCase(unittest.TestCase):
             grounding_refs=("Fact",),
             consistency_notes=("Response reflects Mira's persona summary",),
             fallback_used=True,
-            scene_extraction=SceneExtraction(("Forge",), (SceneTriple("player", "requests", "Mira"),)),
+            scene_extraction=SceneExtraction(
+                ("Forge",), (SceneTriple("player", "requests", "Mira"),)
+            ),
         )
-        trace = InteractionTrace("req-1", "ok", "stub", 10, (PolicyCheckResult("a", True, "b"),), "2026-04-01T19:15:00Z")
+        trace = InteractionTrace(
+            "req-1",
+            "ok",
+            "stub",
+            10,
+            (PolicyCheckResult("a", True, "b"),),
+            "2026-04-01T19:15:00Z",
+        )
         envelope = ResponseEnvelope("req-1", "ok", trace, response=response)
         self.assertEqual(grounded_response_rate([envelope]), 1.0)
         self.assertEqual(fallback_utilization_rate([envelope]), 1.0)
@@ -39,7 +48,9 @@ class EvaluationTestCase(unittest.TestCase):
         ]
         self.assertEqual(median_latency_ms(traces), 20)
 
-    def test_repeated_turn_consistency_report_counts_persona_and_memory_signals(self) -> None:
+    def test_repeated_turn_consistency_report_counts_persona_and_memory_signals(
+        self,
+    ) -> None:
         trace = InteractionTrace("req-1", "ok", "stub", 10, (), "2026-04-01T19:15:00Z")
         first_response = InteractionResponseCandidate(
             utterance="Mira responds.",

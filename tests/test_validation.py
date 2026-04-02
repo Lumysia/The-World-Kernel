@@ -21,7 +21,9 @@ def build_request() -> InteractionRequest:
         addressed_npc_id="npc.1",
         world_snapshot=WorldSnapshot(
             scene_summary="Forge",
-            entities=(WorldEntity("npc.1", "npc", "Mira", (), ("Mira values quality",)),),
+            entities=(
+                WorldEntity("npc.1", "npc", "Mira", (), ("Mira values quality",)),
+            ),
             world_facts=("The forge closes at sundown",),
         ),
         options=KernelOptions(strict_grounding=True),
@@ -51,7 +53,9 @@ class ValidationTestCase(unittest.TestCase):
         candidate = InteractionResponseCandidate(
             utterance="Mira answers.",
             reaction_intent="answer",
-            suggested_state_effects=(SuggestedEffect("proposal", "Engine may interpret this answer"),),
+            suggested_state_effects=(
+                SuggestedEffect("proposal", "Engine may interpret this answer"),
+            ),
             grounding_refs=(),
             consistency_notes=(),
             fallback_used=True,

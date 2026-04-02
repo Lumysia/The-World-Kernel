@@ -23,7 +23,9 @@ def create_service(data_path: Path | None = None) -> InteractionService:
     )
 
 
-def handle_interaction(payload: dict[str, Any], data_path: Path | None = None) -> dict[str, Any]:
+def handle_interaction(
+    payload: dict[str, Any], data_path: Path | None = None
+) -> dict[str, Any]:
     request = parse_interaction_request(payload)
     service = create_service(data_path=data_path)
     return service.handle(request).to_dict()

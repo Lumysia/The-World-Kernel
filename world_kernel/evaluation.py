@@ -17,14 +17,22 @@ from world_kernel.domain import ResponseEnvelope
 def grounded_response_rate(envelopes: list[ResponseEnvelope]) -> float:
     if not envelopes:
         return 0.0
-    grounded_count = sum(1 for envelope in envelopes if envelope.response and envelope.response.grounding_refs)
+    grounded_count = sum(
+        1
+        for envelope in envelopes
+        if envelope.response and envelope.response.grounding_refs
+    )
     return grounded_count / len(envelopes)
 
 
 def fallback_utilization_rate(envelopes: list[ResponseEnvelope]) -> float:
     if not envelopes:
         return 0.0
-    fallback_count = sum(1 for envelope in envelopes if envelope.response and envelope.response.fallback_used)
+    fallback_count = sum(
+        1
+        for envelope in envelopes
+        if envelope.response and envelope.response.fallback_used
+    )
     return fallback_count / len(envelopes)
 
 
@@ -34,9 +42,13 @@ def median_latency_ms(traces: list[InteractionTrace]) -> int:
     return int(median(trace.latency_ms for trace in traces))
 
 
-def build_repeated_turn_consistency_report(envelopes: list[ResponseEnvelope]) -> dict[str, object]:
-    successful_envelopes = [envelope for envelope in envelopes if envelope.response is not None]
-    if not successful_envelopes:
+def build_repeated_turn_consistency_report(
+    envelopes: list[ResponseEnvelope],
+) -> dict[str, object]:
+    successful_responses = [
+        envelope.response for envelope in envelopes if envelope.response is not None
+    ]
+    if not successful_responses:
         return {
             "turn_count": 0,
             "grounded_turn_count": 0,
@@ -44,16 +56,24 @@ def build_repeated_turn_consistency_report(envelopes: list[ResponseEnvelope]) ->
             "memory_continuity_turn_count": 0,
             "grounding_reuse_count": 0,
         }
-    all_grounding_refs = [grounding_ref for envelope in successful_envelopes for grounding_ref in envelope.response.grounding_refs]
+    all_grounding_refs = [
+        grounding_ref
+        for response in successful_responses
+        for grounding_ref in response.grounding_refs
+    ]
     unique_grounding_refs = set(all_grounding_refs)
     return {
-        "turn_count": len(successful_envelopes),
-        "grounded_turn_count": sum(1 for envelope in successful_envelopes if envelope.response.grounding_refs),
+        "turn_count": len(successful_responses),
+        "grounded_turn_count": sum(
+            bool(response.grounding_refs) for response in successful_responses
+        ),
         "persona_consistent_turn_count": sum(
-            1 for envelope in successful_envelopes if any("persona" in note.lower() for note in envelope.response.consistency_notes)
+            any("persona" in note.lower() for note in response.consistency_notes)
+            for response in successful_responses
         ),
         "memory_continuity_turn_count": sum(
-            1 for envelope in successful_envelopes if any("memory" in note.lower() for note in envelope.response.consistency_notes)
+            any("memory" in note.lower() for note in response.consistency_notes)
+            for response in successful_responses
         ),
         "grounding_reuse_count": len(all_grounding_refs) - len(unique_grounding_refs),
     }
@@ -76,6 +96,10 @@ def build_saved_trace_report(trace_directory: Path) -> dict[str, object]:
         "trace_count": len(trace_payloads),
         "ok_count": ok_count,
         "error_count": len(trace_payloads) - ok_count,
-        "median_latency_ms": int(median(int(payload["latency_ms"]) for payload in trace_payloads)) if trace_payloads else 0,
+        "median_latency_ms": int(
+            median(int(payload["latency_ms"]) for payload in trace_payloads)
+        )
+        if trace_payloads
+        else 0,
         "passed_policy_checks": policy_check_names,
     }
