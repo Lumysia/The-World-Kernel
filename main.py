@@ -1,6 +1,5 @@
-def main():
-    print("Hello from the-world-kernel!")
+from world_kernel.cli import main
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
