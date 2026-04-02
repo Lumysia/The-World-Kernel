@@ -5,6 +5,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+from world_kernel.cli import _dispatch_input_payload
 from world_kernel.cli import build_parser
 from world_kernel.cli import main
 
@@ -49,6 +50,58 @@ class CliTestCase(unittest.TestCase):
                 exit_code = main(["--input", str(input_path), "--data-dir", temp_dir])
             self.assertEqual(exit_code, 0)
             self.assertIn('"status": "ok"', output.getvalue())
+
+    def test_main_routes_world_event_payloads(self) -> None:
+        payload = {
+            "event_id": "event-1",
+            "timestamp": "2026-04-01T19:20:00Z",
+            "scene_id": "market_lane",
+            "summary": "Smoke from a forge flare drifted across the market lane.",
+            "authority": "engine",
+            "event_kind": "observation",
+            "related_entity_ids": ["npc.blacksmith.mira", "scene.market_lane"],
+            "observed_npc_ids": ["npc.blacksmith.mira"],
+            "keywords": ["smoke", "warning", "sequence_seed"],
+            "evidence_refs": ["market-lantern-watch"],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            input_path = Path(temp_dir) / "event.json"
+            input_path.write_text(json.dumps(payload), encoding="utf-8")
+            output = StringIO()
+            with patch("sys.stdout", output):
+                exit_code = main(["--input", str(input_path), "--data-dir", temp_dir])
+            self.assertEqual(exit_code, 0)
+            self.assertIn('"status": "ok"', output.getvalue())
+            self.assertIn('"event_id": "event-1"', output.getvalue())
+
+    def test_dispatch_uses_interaction_handler_for_interaction_payloads(self) -> None:
+        payload = {
+            "request_id": "req-1",
+            "player_action": {"action_type": "dialogue", "utterance": "Hello"},
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch("world_kernel.cli.handle_interaction") as interaction_handler:
+                with patch("world_kernel.cli.handle_world_event") as world_event_handler:
+                    interaction_handler.return_value = {"status": "ok"}
+                    response = _dispatch_input_payload(payload, Path(temp_dir))
+        self.assertEqual(response, {"status": "ok"})
+        interaction_handler.assert_called_once_with(payload, data_path=Path(temp_dir))
+        world_event_handler.assert_not_called()
+
+    def test_dispatch_uses_world_event_handler_for_world_event_payloads(self) -> None:
+        payload = {
+            "event_id": "event-1",
+            "summary": "Smoke from a forge flare drifted across the market lane.",
+            "event_kind": "observation",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch("world_kernel.cli.handle_interaction") as interaction_handler:
+                with patch("world_kernel.cli.handle_world_event") as world_event_handler:
+                    world_event_handler.return_value = {"status": "ok"}
+                    response = _dispatch_input_payload(payload, Path(temp_dir))
+        self.assertEqual(response, {"status": "ok"})
+        world_event_handler.assert_called_once_with(payload, data_path=Path(temp_dir))
+        interaction_handler.assert_not_called()
 
 
 if __name__ == "__main__":
