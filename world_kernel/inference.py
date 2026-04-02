@@ -7,12 +7,14 @@ grounded NPC recommendations from snapshot facts.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from importlib import import_module
 import json
 import os
 from typing import Any
 from typing import Callable
 from typing import Mapping
 from typing import Protocol
+from typing import cast
 
 from world_kernel.constants import DEFAULT_INFERENCE_PROVIDER
 from world_kernel.constants import DEFAULT_LITELLM_MODEL
@@ -139,10 +141,18 @@ class LiteLLMInference:
             raise LiteLLMConfigurationError("LiteLLM model must be configured")
         if completion_fn is None:
             try:
-                from litellm import completion as litellm_completion
+                litellm_module = import_module("litellm")
             except ImportError as error:
                 raise LiteLLMConfigurationError("LiteLLM is not available") from error
-            completion_fn = litellm_completion
+            try:
+                setattr(litellm_module, "suppress_debug_info", True)
+            except Exception:
+                pass
+            try:
+                setattr(litellm_module, "set_verbose", False)
+            except Exception:
+                pass
+            completion_fn = cast(Callable[..., Any], getattr(litellm_module, "completion"))
         self.model = normalized_model
         self._completion_fn = completion_fn
 
