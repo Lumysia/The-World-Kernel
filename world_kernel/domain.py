@@ -10,6 +10,18 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from world_kernel.constants import MEMORY_RECORD_TYPE_EPISODIC
+from world_kernel.constants import CHRONICLE_RECORD_TYPE_WORLD_EVENT
+from world_kernel.constants import CHRONICLE_RETRIEVAL_ORDER_CHRONICLE_ID_ASC
+from world_kernel.constants import CHRONICLE_RETRIEVAL_ORDER_OCCURRED_AT_DESC
+from world_kernel.constants import CONTEXT_REASON_RECENCY_FALLBACK
+from world_kernel.constants import DEFAULT_NPC_STATE_PRIORITY
+from world_kernel.constants import MEMORY_RETRIEVAL_ORDER_CREATED_AT_DESC
+from world_kernel.constants import MEMORY_RETRIEVAL_ORDER_MEMORY_ID_ASC
+from world_kernel.constants import MEMORY_RETRIEVAL_ORDER_SALIENCE_DESC
+from world_kernel.constants import NPC_STATE_INTENSITY_LOW
+from world_kernel.constants import NPC_STATE_MOOD_STEADY
+from world_kernel.constants import NPC_STATE_RELATIONSHIP_STANCE_NEUTRAL
+from world_kernel.constants import NPC_STATE_TRUST_UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -153,7 +165,112 @@ class NPCProfile:
 
 
 @dataclass(frozen=True)
+class NPCGoal:
+    summary: str
+    priority: int = DEFAULT_NPC_STATE_PRIORITY
+    status: str = "active"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class NPCObligation:
+    summary: str
+    source: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class NPCEmotionalPosture:
+    mood: str = NPC_STATE_MOOD_STEADY
+    intensity: str = NPC_STATE_INTENSITY_LOW
+    focus: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class NPCRelationship:
+    target_entity_id: str
+    stance: str = NPC_STATE_RELATIONSHIP_STANCE_NEUTRAL
+    trust: str = NPC_STATE_TRUST_UNKNOWN
+    basis: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class NPCValue:
+    principle: str
+    priority: int = DEFAULT_NPC_STATE_PRIORITY
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class NPCState:
+    npc_id: str
+    updated_at: str = ""
+    goals: tuple[NPCGoal, ...] = ()
+    obligations: tuple[NPCObligation, ...] = ()
+    emotional_posture: NPCEmotionalPosture = field(default_factory=NPCEmotionalPosture)
+    relationships: tuple[NPCRelationship, ...] = ()
+    values: tuple[NPCValue, ...] = ()
+    stable_traits: tuple[str, ...] = ()
+
+    def relationship_for(self, target_entity_id: str) -> NPCRelationship | None:
+        for relationship in self.relationships:
+            if relationship.target_entity_id == target_entity_id:
+                return relationship
+        return None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "npc_id": self.npc_id,
+            "updated_at": self.updated_at,
+            "goals": [goal.to_dict() for goal in self.goals],
+            "obligations": [obligation.to_dict() for obligation in self.obligations],
+            "emotional_posture": self.emotional_posture.to_dict(),
+            "relationships": [
+                relationship.to_dict() for relationship in self.relationships
+            ],
+            "values": [value.to_dict() for value in self.values],
+            "stable_traits": list(self.stable_traits),
+        }
+
+
+@dataclass(frozen=True)
 class MemoryRecord:
+    @dataclass(frozen=True)
+    class Context:
+        scene_id: str = ""
+        related_entity_ids: tuple[str, ...] = ()
+        player_intent_tags: tuple[str, ...] = ()
+
+        def to_dict(self) -> dict[str, Any]:
+            return {
+                "scene_id": self.scene_id,
+                "related_entity_ids": list(self.related_entity_ids),
+                "player_intent_tags": list(self.player_intent_tags),
+            }
+
+    @dataclass(frozen=True)
+    class Metadata:
+        evidence_refs: tuple[str, ...] = ()
+        keywords: tuple[str, ...] = ()
+
+        def to_dict(self) -> dict[str, Any]:
+            return {
+                "evidence_refs": list(self.evidence_refs),
+                "keywords": list(self.keywords),
+            }
+
     memory_id: str
     npc_id: str
     summary: str
@@ -161,9 +278,118 @@ class MemoryRecord:
     salience: int
     created_at: str
     record_type: str = MEMORY_RECORD_TYPE_EPISODIC
+    context: Context = field(default_factory=Context)
+    metadata: Metadata = field(default_factory=Metadata)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {
+            "memory_id": self.memory_id,
+            "npc_id": self.npc_id,
+            "summary": self.summary,
+            "source_request_id": self.source_request_id,
+            "salience": self.salience,
+            "created_at": self.created_at,
+            "record_type": self.record_type,
+            "context": self.context.to_dict(),
+            "metadata": self.metadata.to_dict(),
+        }
+
+
+@dataclass(frozen=True)
+class MemoryRetrieval:
+    npc_id: str
+    records: tuple[MemoryRecord, ...]
+    ordering: tuple[str, ...] = (
+        MEMORY_RETRIEVAL_ORDER_SALIENCE_DESC,
+        MEMORY_RETRIEVAL_ORDER_CREATED_AT_DESC,
+        MEMORY_RETRIEVAL_ORDER_MEMORY_ID_ASC,
+    )
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        return tuple(record.summary for record in self.records)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "npc_id": self.npc_id,
+            "ordering": list(self.ordering),
+            "record_count": len(self.records),
+            "record_ids": [record.memory_id for record in self.records],
+            "record_types": [record.record_type for record in self.records],
+            "summaries": list(self.summaries),
+            "records": [record.to_dict() for record in self.records],
+        }
+
+
+@dataclass(frozen=True)
+class ChronicleRecord:
+    @dataclass(frozen=True)
+    class Context:
+        scene_id: str = ""
+        related_entity_ids: tuple[str, ...] = ()
+        request_id: str = ""
+
+        def to_dict(self) -> dict[str, Any]:
+            return {
+                "scene_id": self.scene_id,
+                "related_entity_ids": list(self.related_entity_ids),
+                "request_id": self.request_id,
+            }
+
+    @dataclass(frozen=True)
+    class Metadata:
+        evidence_refs: tuple[str, ...] = ()
+        keywords: tuple[str, ...] = ()
+
+        def to_dict(self) -> dict[str, Any]:
+            return {
+                "evidence_refs": list(self.evidence_refs),
+                "keywords": list(self.keywords),
+            }
+
+    chronicle_id: str
+    npc_id: str
+    summary: str
+    occurred_at: str
+    record_type: str = CHRONICLE_RECORD_TYPE_WORLD_EVENT
+    context: Context = field(default_factory=Context)
+    metadata: Metadata = field(default_factory=Metadata)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "chronicle_id": self.chronicle_id,
+            "npc_id": self.npc_id,
+            "summary": self.summary,
+            "occurred_at": self.occurred_at,
+            "record_type": self.record_type,
+            "context": self.context.to_dict(),
+            "metadata": self.metadata.to_dict(),
+        }
+
+
+@dataclass(frozen=True)
+class ChronicleRetrieval:
+    npc_id: str
+    records: tuple[ChronicleRecord, ...]
+    ordering: tuple[str, ...] = (
+        CHRONICLE_RETRIEVAL_ORDER_OCCURRED_AT_DESC,
+        CHRONICLE_RETRIEVAL_ORDER_CHRONICLE_ID_ASC,
+    )
+
+    @property
+    def summaries(self) -> tuple[str, ...]:
+        return tuple(record.summary for record in self.records)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "npc_id": self.npc_id,
+            "ordering": list(self.ordering),
+            "record_count": len(self.records),
+            "record_ids": [record.chronicle_id for record in self.records],
+            "record_types": [record.record_type for record in self.records],
+            "summaries": list(self.summaries),
+            "records": [record.to_dict() for record in self.records],
+        }
 
 
 @dataclass(frozen=True)
@@ -228,6 +454,47 @@ class InteractionResponseCandidate:
 
 
 @dataclass(frozen=True)
+class ContextRecordSelection:
+    record_id: str
+    record_type: str
+    score: int
+    reasons: tuple[str, ...] = (CONTEXT_REASON_RECENCY_FALLBACK,)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "record_id": self.record_id,
+            "record_type": self.record_type,
+            "score": self.score,
+            "reasons": list(self.reasons),
+        }
+
+
+@dataclass(frozen=True)
+class WorkingContext:
+    scene_id: str
+    player_intent_tags: tuple[str, ...]
+    related_entity_ids: tuple[str, ...]
+    memory: MemoryRetrieval
+    chronicle: ChronicleRetrieval
+    npc_state: NPCState
+    selected_memory: tuple[ContextRecordSelection, ...] = ()
+    selected_chronicle: tuple[ContextRecordSelection, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "scene_id": self.scene_id,
+            "player_intent_tags": list(self.player_intent_tags),
+            "related_entity_ids": list(self.related_entity_ids),
+            "memory": self.memory.to_dict(),
+            "chronicle": self.chronicle.to_dict(),
+            "npc_state": self.npc_state.to_dict(),
+            "selected_memory": [item.to_dict() for item in self.selected_memory],
+            "selected_chronicle": [item.to_dict() for item in self.selected_chronicle],
+        }
+        return payload
+
+
+@dataclass(frozen=True)
 class PolicyCheckResult:
     name: str
     passed: bool
@@ -245,9 +512,10 @@ class InteractionTrace:
     latency_ms: int
     policy_checks: tuple[PolicyCheckResult, ...]
     created_at: str
+    working_context: WorkingContext | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "request_id": self.request_id,
             "status": self.status,
             "inference_mode": self.inference_mode,
@@ -258,6 +526,9 @@ class InteractionTrace:
             "policy_results": [check.to_dict() for check in self.policy_checks],
             "created_at": self.created_at,
         }
+        if self.working_context is not None:
+            payload["working_context"] = self.working_context.to_dict()
+        return payload
 
 
 @dataclass(frozen=True)

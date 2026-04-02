@@ -1,8 +1,18 @@
 import unittest
 
 from world_kernel.domain import DialogueTurn
+from world_kernel.domain import ChronicleRecord
+from world_kernel.domain import ChronicleRetrieval
 from world_kernel.domain import InteractionRequest
 from world_kernel.domain import KernelOptions
+from world_kernel.domain import MemoryRecord
+from world_kernel.domain import MemoryRetrieval
+from world_kernel.domain import NPCEmotionalPosture
+from world_kernel.domain import NPCGoal
+from world_kernel.domain import NPCObligation
+from world_kernel.domain import NPCRelationship
+from world_kernel.domain import NPCState
+from world_kernel.domain import NPCValue
 from world_kernel.domain import PlayerAction
 from world_kernel.domain import SceneExtraction
 from world_kernel.domain import SceneTriple
@@ -74,6 +84,123 @@ class DomainTestCase(unittest.TestCase):
         )
         serialized = extraction.to_dict()
         self.assertEqual(serialized["triples"][0]["object"], "Mira")
+
+    def test_memory_record_serializes_richer_metadata(self) -> None:
+        memory = MemoryRecord(
+            memory_id="memory-1",
+            npc_id="npc.1",
+            summary="Mira offered a constrained repair",
+            source_request_id="req-1",
+            salience=2,
+            created_at="2026-04-01T19:15:00Z",
+            context=MemoryRecord.Context(
+                scene_id="forge",
+                related_entity_ids=("npc.1", "anvil.1"),
+                player_intent_tags=("repair",),
+            ),
+            metadata=MemoryRecord.Metadata(
+                evidence_refs=("The forge closes at sundown",),
+                keywords=("request_service", "forge"),
+            ),
+        )
+        serialized = memory.to_dict()
+        self.assertEqual(serialized["context"]["scene_id"], "forge")
+        self.assertEqual(
+            serialized["metadata"]["keywords"], ["request_service", "forge"]
+        )
+
+    def test_memory_retrieval_exposes_inspectable_summary_view(self) -> None:
+        retrieval = MemoryRetrieval(
+            npc_id="npc.1",
+            records=(
+                MemoryRecord(
+                    memory_id="memory-1",
+                    npc_id="npc.1",
+                    summary="Mira offered a constrained repair",
+                    source_request_id="req-1",
+                    salience=2,
+                    created_at="2026-04-01T19:15:00Z",
+                ),
+            ),
+        )
+        serialized = retrieval.to_dict()
+        self.assertEqual(retrieval.summaries, ("Mira offered a constrained repair",))
+        self.assertEqual(serialized["record_ids"], ["memory-1"])
+
+    def test_chronicle_record_serializes_kernel_owned_world_event(self) -> None:
+        chronicle = ChronicleRecord(
+            chronicle_id="chronicle-1",
+            npc_id="npc.1",
+            summary="Player used request_service with npc.1: Can you repair this?",
+            occurred_at="2026-04-01T19:15:00Z",
+            context=ChronicleRecord.Context(
+                scene_id="forge",
+                related_entity_ids=("npc.1",),
+                request_id="req-1",
+            ),
+            metadata=ChronicleRecord.Metadata(
+                evidence_refs=("The forge closes at sundown",),
+                keywords=("request_service", "forge"),
+            ),
+        )
+        serialized = chronicle.to_dict()
+        self.assertEqual(serialized["record_type"], "world_event")
+        self.assertEqual(serialized["context"]["request_id"], "req-1")
+
+    def test_chronicle_retrieval_exposes_inspectable_summary_view(self) -> None:
+        retrieval = ChronicleRetrieval(
+            npc_id="npc.1",
+            records=(
+                ChronicleRecord(
+                    chronicle_id="chronicle-1",
+                    npc_id="npc.1",
+                    summary="Player used request_service with npc.1: Can you repair this?",
+                    occurred_at="2026-04-01T19:15:00Z",
+                ),
+            ),
+        )
+        serialized = retrieval.to_dict()
+        self.assertEqual(
+            retrieval.summaries,
+            ("Player used request_service with npc.1: Can you repair this?",),
+        )
+        self.assertEqual(serialized["record_ids"], ["chronicle-1"])
+
+    def test_npc_state_serializes_lean_reasoning_shape(self) -> None:
+        npc_state = NPCState(
+            npc_id="npc.1",
+            updated_at="2026-04-01T19:15:00Z",
+            goals=(NPCGoal(summary="Address the player's request_service"),),
+            obligations=(
+                NPCObligation(
+                    summary="Mira avoids rushed masterwork promises",
+                    source="world_bible",
+                ),
+            ),
+            emotional_posture=NPCEmotionalPosture(
+                mood="focused",
+                intensity="medium",
+                focus="forge",
+            ),
+            relationships=(
+                NPCRelationship(
+                    target_entity_id="player",
+                    stance="cooperative",
+                    trust="open",
+                    basis="request_service",
+                ),
+            ),
+            values=(NPCValue(principle="Mira values quality"),),
+            stable_traits=("working",),
+        )
+        serialized = npc_state.to_dict()
+        self.assertEqual(
+            serialized["goals"][0]["summary"], "Address the player's request_service"
+        )
+        self.assertEqual(serialized["emotional_posture"]["focus"], "forge")
+        relationship = npc_state.relationship_for("player")
+        assert relationship is not None
+        self.assertEqual(relationship.trust, "open")
 
 
 if __name__ == "__main__":
