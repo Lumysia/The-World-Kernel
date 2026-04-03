@@ -8,7 +8,7 @@ Run the playable demo server with [`the-world-kernel-demo`](pyproject.toml):
 python -m world_kernel.demo_http --host 127.0.0.1 --port 8000 --data-dir .world_kernel_demo
 ```
 
-Open `http://127.0.0.1:8000` in a browser. The demo serves a deterministic 2D village, supports player movement, NPC interaction through the existing kernel adapter, and authoritative world-event ingestion for continuity.
+Open `http://127.0.0.1:8000` in a browser. The demo serves a deterministic 2D village, supports player movement, a generic interaction panel for dialogue, questions, inspection, item giving, constrained item use, and lightweight attack escalation, plus authoritative item/world-event handling for continuity.
 
 Lean Python MVP for engine-authoritative NPC interaction orchestration.
 

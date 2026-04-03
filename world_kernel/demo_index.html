@@ -8,6 +8,7 @@
     body { font-family: system-ui, sans-serif; margin: 0; background: #1c1f26; color: #e7ebf3; }
     .layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px; }
     .panel { background: #252a33; border: 1px solid #3a4352; border-radius: 10px; padding: 12px; }
+    .panel-section { margin-top: 14px; }
     #grid { display: grid; gap: 2px; background: #161922; padding: 8px; border-radius: 10px; }
     .tile { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 18px; }
     .grass { background: #355b3e; }
@@ -45,6 +46,35 @@
     .small { color: #b7c2d8; font-size: 13px; }
     .mono { font-family: ui-monospace, monospace; white-space: pre-wrap; }
     ul { padding-left: 18px; }
+    .inventory-list, .npc-list { display: grid; gap: 8px; margin-top: 8px; }
+    .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 56px)); gap: 8px; margin-top: 8px; }
+    .icon-slot {
+      width: 56px; height: 56px; border-radius: 10px; border: 1px solid #3b4658; background: #1a1f28;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px;
+      cursor: pointer; color: #eef3ff; font-size: 12px;
+    }
+    .icon-slot:hover { border-color: #7b90b8; background: #202736; }
+    .icon-slot.active { border-color: #7ea2ff; box-shadow: 0 0 0 1px #7ea2ff inset; background: #222c3d; }
+    .icon-slot .icon { font-size: 22px; line-height: 1; }
+    .icon-slot .label { font-size: 10px; line-height: 1.1; text-align: center; color: #bfcbe2; }
+    .selection-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .selection-pill { border: 1px solid #43506a; background: #161b24; border-radius: 999px; padding: 4px 10px; font-size: 12px; color: #d9e4ff; }
+    .detail-panel { margin-top: 10px; border: 1px solid #354055; border-radius: 10px; background: #161b24; padding: 10px; min-height: 110px; }
+    .detail-panel.empty { color: #93a4c4; display: flex; align-items: center; }
+    .detail-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+    .detail-title .icon { font-size: 20px; }
+    .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .detail-actions button { padding: 8px 10px; }
+    .detail-meta { margin-top: 6px; }
+    .card { border: 1px solid #3b4658; border-radius: 8px; padding: 10px; background: #1a1f28; }
+    .card.active { border-color: #7ea2ff; box-shadow: 0 0 0 1px #7ea2ff inset; }
+    .card-title { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .tag { background: #33415a; color: #dfe8ff; border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+    .action-row { display: flex; gap: 8px; margin-top: 8px; }
+    .action-row button { flex: 1; padding: 8px; }
+    .hint { margin-top: 6px; color: #9fb1d0; font-size: 12px; }
+    .summary-box { margin-top: 8px; padding: 8px; border-radius: 8px; background: #171b22; border: 1px solid #313a4a; }
   </style>
 </head>
 <body>
@@ -60,13 +90,37 @@
         <button onclick="movePlayer('right')">→</button>
         <div></div><button onclick="movePlayer('down')">↓</button><div></div>
       </div>
+      <div class="panel-section">
+        <h3>Inventory</h3>
+        <div class="small">Icon grid inventory. Click an item to view details and quick actions.</div>
+        <div id="inventorySelection" class="selection-strip"></div>
+        <div id="inventory" class="icon-grid"></div>
+        <div id="inventoryDetail" class="detail-panel empty"></div>
+      </div>
+      <div class="panel-section">
+        <h3>Nearby NPC item focus</h3>
+        <div class="small">Click a nearby NPC to view their needs, held items, and quick actions.</div>
+        <div id="npcSelection" class="selection-strip"></div>
+        <div id="nearbyNpcItems" class="icon-grid"></div>
+        <div id="npcDetail" class="detail-panel empty"></div>
+      </div>
     </div>
     <div class="panel">
       <h3>Interaction</h3>
-      <div class="small">Nearby NPCs only</div>
-      <select id="npcSelect"></select>
+      <div class="small">Inventory-aware actions for nearby NPCs with simulation-authoritative outcomes</div>
+      <select id="actionType" onchange="updateInteractionControls()">
+        <option value="dialogue">Dialogue</option>
+        <option value="ask_question">Ask question</option>
+        <option value="offer_item">Give item</option>
+        <option value="inspect">Inspect</option>
+        <option value="use">Use item</option>
+        <option value="attack">Attack</option>
+      </select>
+      <select id="targetSelect"></select>
+      <select id="itemSelect"></select>
       <input id="utterance" value="How is the village today?" />
-      <button id="talkButton" class="loading-button" style="margin-top: 8px; width: 100%" onclick="talk()"><span class="spinner" aria-hidden="true"></span><span id="talkButtonLabel">Talk</span></button>
+      <button id="interactButton" class="loading-button" style="margin-top: 8px; width: 100%" onclick="performInteraction()"><span class="spinner" aria-hidden="true"></span><span id="interactButtonLabel">Interact</span></button>
+      <div id="selectionSummary" class="summary-box small"></div>
       <h3>Dialogue</h3>
       <div id="dialogue" class="mono small"></div>
       <h3>Debug</h3>
@@ -77,12 +131,16 @@
   </div>
   <script>
     let currentState = null;
+    let selectedInventoryItemId = '';
+    let selectedTargetEntityId = '';
+    let selectedNpcFocusId = '';
 
     const icons = {
       grass: '', path: '', plaza: '·', forge: '⚒', bakery: '🍞', field: '🌾', tavern: '🍺',
       garden: '🌿', house: '⌂', gate: '🛡', tree: '🌲', water: '≈'
     };
-    const npcIcons = { blacksmith: '⚒', baker: '🥖', farmer: '🌾', guard: '🛡', innkeeper: '🍺', herbalist: '🌿' };
+    const npcIcons = { blacksmith: '⚒', baker: '🍞', farmer: '🌾', guard: '🛡', innkeeper: '🍺', herbalist: '🌿' };
+    const itemIcons = { food: '🍎', grain: '🍞', herb: '🌿', remedy: '🧴', metal: '⛓', tool: '🪣', repair: '⚒' };
 
     async function api(path, options = {}) {
       const response = await fetch(path, {
@@ -90,6 +148,210 @@
         ...options,
       });
       return response.json();
+    }
+
+    function getSelectedInventoryItem() {
+      return currentState?.state?.player_inventory?.find(item => item.item_id === selectedInventoryItemId) || null;
+    }
+
+    function getTargetEntity() {
+      const value = document.getElementById('targetSelect').value;
+      return currentState.state.npcs.find(npc => npc.npc_id === value)
+        || currentState.state.world_items.find(item => item.item_id === value)
+        || currentState.state.player_inventory.find(item => item.item_id === value)
+        || null;
+    }
+
+    function chooseInventoryItem(itemId) {
+      selectedInventoryItemId = itemId;
+      const itemSelect = document.getElementById('itemSelect');
+      itemSelect.value = itemId;
+      renderInventoryPanel();
+      renderNpcItemPanel();
+      updateInteractionControls();
+    }
+
+    function chooseNpcFocus(npcId) {
+      selectedNpcFocusId = npcId;
+      selectedTargetEntityId = npcId;
+      const targetSelect = document.getElementById('targetSelect');
+      if (Array.from(targetSelect.options).some(option => option.value === npcId)) {
+        targetSelect.value = npcId;
+      }
+      renderNpcItemPanel();
+      updateInteractionControls();
+    }
+
+    function quickAction(actionType, npcId, itemId) {
+      document.getElementById('actionType').value = actionType;
+      selectedTargetEntityId = npcId;
+      selectedNpcFocusId = npcId;
+      document.getElementById('targetSelect').value = npcId;
+      chooseInventoryItem(itemId);
+      updateInteractionControls();
+    }
+
+    function quickInventoryAction(actionType, targetId, itemId) {
+      document.getElementById('actionType').value = actionType;
+      selectedTargetEntityId = targetId;
+      if (targetId.startsWith('npc.')) {
+        selectedNpcFocusId = targetId;
+      }
+      document.getElementById('targetSelect').value = targetId;
+      chooseInventoryItem(itemId);
+      updateInteractionControls();
+    }
+
+    function getItemIcon(item) {
+      return itemIcons[item?.tags?.[0]] || '•';
+    }
+
+    function renderSelectionPills() {
+      const inventoryStrip = document.getElementById('inventorySelection');
+      const npcStrip = document.getElementById('npcSelection');
+      const selectedItem = getSelectedInventoryItem();
+      const selectedNpc = currentState.state.npcs.find(npc => npc.npc_id === selectedNpcFocusId);
+      inventoryStrip.innerHTML = selectedItem
+        ? `<span class="selection-pill">Selected item: ${selectedItem.display_name}</span>`
+        : `<span class="selection-pill">Selected item: none</span>`;
+      npcStrip.innerHTML = selectedNpc
+        ? `<span class="selection-pill">Selected NPC: ${selectedNpc.name}</span>`
+        : `<span class="selection-pill">Selected NPC: none</span>`;
+    }
+
+    function renderInventoryPanel() {
+      const inventory = document.getElementById('inventory');
+      const detail = document.getElementById('inventoryDetail');
+      inventory.innerHTML = '';
+      const items = currentState.state.player_inventory || [];
+      if (!items.length) {
+        detail.className = 'detail-panel empty';
+        detail.textContent = 'Pack empty.';
+        return;
+      }
+      if (!items.some(item => item.item_id === selectedInventoryItemId)) {
+        selectedInventoryItemId = items[0].item_id;
+      }
+      for (const item of items) {
+        const slot = document.createElement('button');
+        slot.type = 'button';
+        slot.className = `icon-slot ${item.item_id === selectedInventoryItemId ? 'active' : ''}`;
+        slot.innerHTML = `<span class="icon">${getItemIcon(item)}</span><span class="label">${item.display_name}</span>`;
+        slot.onclick = () => chooseInventoryItem(item.item_id);
+        inventory.appendChild(slot);
+      }
+      const selectedItem = getSelectedInventoryItem();
+      if (!selectedItem) return;
+      const nearbyNpc = currentState.state.npcs.find(npc => npc.npc_id === selectedTargetEntityId && npc.near_player);
+      const tags = (selectedItem.tags || []).map(tag => `<span class="tag">${tag}</span>`).join('');
+      detail.className = 'detail-panel';
+      detail.innerHTML = `
+        <div class="detail-title"><span>${selectedItem.display_name}</span><span class="icon">${getItemIcon(selectedItem)}</span></div>
+        <div class="small detail-meta">${selectedItem.description}</div>
+        <div class="tag-row">${tags}</div>
+        <div class="hint">${selectedItem.inspect_text}</div>
+        <div class="selection-strip">
+          <span class="selection-pill">Selected: ${selectedItem.display_name}</span>
+        </div>
+        <div class="detail-actions">
+          <button type="button" data-action="inspect-item">Inspect</button>
+          <button type="button" data-action="use-self">Use on self</button>
+          <button type="button" data-action="give-npc" ${nearbyNpc ? '' : 'disabled'}>Give to selected NPC</button>
+          <button type="button" data-action="use-npc" ${nearbyNpc ? '' : 'disabled'}>Use on selected NPC</button>
+        </div>
+      `;
+      detail.querySelector('[data-action="inspect-item"]').onclick = () => {
+        document.getElementById('actionType').value = 'inspect';
+        selectedTargetEntityId = selectedItem.item_id;
+        document.getElementById('targetSelect').value = selectedItem.item_id;
+        updateInteractionControls();
+      };
+      detail.querySelector('[data-action="use-self"]').onclick = () => quickInventoryAction('use', 'player', selectedItem.item_id);
+      if (nearbyNpc) {
+        detail.querySelector('[data-action="give-npc"]').onclick = () => quickInventoryAction('offer_item', nearbyNpc.npc_id, selectedItem.item_id);
+        detail.querySelector('[data-action="use-npc"]').onclick = () => quickInventoryAction('use', nearbyNpc.npc_id, selectedItem.item_id);
+      }
+    }
+
+    function renderNpcItemPanel() {
+      const container = document.getElementById('nearbyNpcItems');
+      const detail = document.getElementById('npcDetail');
+      container.innerHTML = '';
+      const nearby = currentState.state.npcs.filter(npc => npc.near_player);
+      if (!nearby.length) {
+        detail.className = 'detail-panel empty';
+        detail.textContent = 'No nearby NPCs.';
+        return;
+      }
+      if (!nearby.some(npc => npc.npc_id === selectedNpcFocusId)) {
+        selectedNpcFocusId = nearby[0].npc_id;
+      }
+      for (const npc of nearby) {
+        const slot = document.createElement('button');
+        slot.type = 'button';
+        slot.className = `icon-slot ${npc.npc_id === selectedNpcFocusId ? 'active' : ''}`;
+        slot.innerHTML = `<span class="icon">${npcIcons[npc.role] || 'N'}</span><span class="label">${npc.name}</span>`;
+        slot.onclick = () => chooseNpcFocus(npc.npc_id);
+        container.appendChild(slot);
+      }
+      const npc = nearby.find(entry => entry.npc_id === selectedNpcFocusId);
+      if (!npc) return;
+      const held = (npc.held_items || []).map(item => item.display_name).join(', ') || 'Nothing obvious';
+      const wanted = (npc.wanted_item_tags || []).map(tag => `<span class="tag">${tag}</span>`).join('') || '<span class="tag">none</span>';
+      const condition = npc.condition
+        ? `<div class="hint">${npc.condition.resolved ? 'Resolved' : 'Need'}: ${npc.condition.summary}</div>`
+        : '<div class="hint">No urgent item need.</div>';
+      const selectedItem = getSelectedInventoryItem();
+      detail.className = 'detail-panel';
+      detail.innerHTML = `
+        <div class="detail-title"><span>${npc.name}</span><span class="icon">${npcIcons[npc.role] || 'N'}</span></div>
+        <div class="small detail-meta">${npc.item_focus}</div>
+        <div class="hint">Holding: ${held}</div>
+        <div class="tag-row">${wanted}</div>
+        ${condition}
+        <div class="selection-strip">
+          <span class="selection-pill">Selected NPC: ${npc.name}</span>
+          <span class="selection-pill">Selected item: ${selectedItem ? selectedItem.display_name : 'none'}</span>
+        </div>
+        <div class="detail-actions">
+          <button type="button" data-action="inspect-npc">Inspect</button>
+          <button type="button" data-action="talk-npc">Talk</button>
+          <button type="button" data-action="give-item" ${selectedItem ? '' : 'disabled'}>Give selected item</button>
+          <button type="button" data-action="use-item" ${selectedItem ? '' : 'disabled'}>Use selected item</button>
+        </div>
+      `;
+      detail.querySelector('[data-action="inspect-npc"]').onclick = () => {
+        document.getElementById('actionType').value = 'inspect';
+        selectedTargetEntityId = npc.npc_id;
+        document.getElementById('targetSelect').value = npc.npc_id;
+        updateInteractionControls();
+      };
+      detail.querySelector('[data-action="talk-npc"]').onclick = () => {
+        document.getElementById('actionType').value = 'dialogue';
+        selectedTargetEntityId = npc.npc_id;
+        document.getElementById('targetSelect').value = npc.npc_id;
+        updateInteractionControls();
+      };
+      if (selectedItem) {
+        detail.querySelector('[data-action="give-item"]').onclick = () => quickAction('offer_item', npc.npc_id, selectedItem.item_id);
+        detail.querySelector('[data-action="use-item"]').onclick = () => quickAction('use', npc.npc_id, selectedItem.item_id);
+      }
+    }
+
+    function renderSelectionSummary() {
+      const summary = document.getElementById('selectionSummary');
+      const actionType = document.getElementById('actionType').value;
+      const selectedItem = getSelectedInventoryItem();
+      const target = getTargetEntity();
+      const itemText = selectedItem ? selectedItem.display_name : 'no item selected';
+      const targetText = target?.name || target?.display_name || document.getElementById('targetSelect').value || 'no target';
+      summary.innerHTML = `
+        <div class="selection-strip">
+          <span class="selection-pill">Action: ${actionType}</span>
+          <span class="selection-pill">Target: ${targetText}</span>
+          <span class="selection-pill">Item: ${itemText}</span>
+        </div>
+      `;
     }
 
     function render() {
@@ -103,6 +365,12 @@
       for (const npc of currentState.state.npcs) {
         npcByPos.set(`${npc.position.x},${npc.position.y}`, npc);
       }
+      const itemByPos = new Map();
+      for (const item of currentState.state.world_items) {
+        if (item.position) {
+          itemByPos.set(`${item.position.x},${item.position.y}`, item);
+        }
+      }
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const tile = document.createElement('div');
@@ -113,6 +381,9 @@
             tile.textContent = '🙂';
           } else if (npcByPos.has(key)) {
             tile.textContent = npcIcons[npcByPos.get(key).role] || 'N';
+          } else if (itemByPos.has(key)) {
+            const tags = itemByPos.get(key).tags || [];
+            tile.textContent = itemIcons[tags[0]] || '•';
           } else {
             tile.textContent = icons[type] || '';
           }
@@ -121,17 +392,61 @@
         }
       }
       document.getElementById('status').textContent = `${currentState.state.clock} • ${currentState.state.phase} • ${currentState.state.player.scene_title}`;
-      const select = document.getElementById('npcSelect');
-      select.innerHTML = '';
+      renderSelectionPills();
+      renderInventoryPanel();
+      const itemSelect = document.getElementById('itemSelect');
+      itemSelect.innerHTML = '';
+      for (const item of currentState.state.player_inventory) {
+        const option = document.createElement('option');
+        option.value = item.item_id;
+        option.textContent = item.display_name;
+        itemSelect.appendChild(option);
+      }
+      if (selectedInventoryItemId) {
+        itemSelect.value = selectedInventoryItemId;
+      }
+      const targetSelect = document.getElementById('targetSelect');
+      targetSelect.innerHTML = '';
       const nearby = currentState.state.npcs.filter(npc => npc.near_player);
+      const sceneOption = document.createElement('option');
+      sceneOption.value = currentState.state.player.scene_id;
+      sceneOption.textContent = `${currentState.state.player.scene_title} (scene)`;
+      targetSelect.appendChild(sceneOption);
+      const selfOption = document.createElement('option');
+      selfOption.value = 'player';
+      selfOption.textContent = 'Player';
+      targetSelect.appendChild(selfOption);
       for (const npc of nearby) {
         const option = document.createElement('option');
         option.value = npc.npc_id;
         option.textContent = `${npc.name} (${npc.role})`;
-        select.appendChild(option);
+        targetSelect.appendChild(option);
       }
+      for (const item of currentState.state.world_items.filter(item => item.near_player)) {
+        const option = document.createElement('option');
+        option.value = item.item_id;
+        option.textContent = `${item.display_name} (ground item)`;
+        targetSelect.appendChild(option);
+      }
+      for (const item of currentState.state.player_inventory) {
+        const option = document.createElement('option');
+        option.value = item.item_id;
+        option.textContent = `${item.display_name} (inventory item)`;
+        targetSelect.appendChild(option);
+      }
+      const targetValues = Array.from(targetSelect.options).map(option => option.value);
+      if (selectedTargetEntityId && targetValues.includes(selectedTargetEntityId)) {
+        targetSelect.value = selectedTargetEntityId;
+      } else {
+        selectedTargetEntityId = targetSelect.value;
+      }
+      updateInteractionControls();
+      renderNpcItemPanel();
+      renderSelectionPills();
       const debug = {
         player: currentState.state.player,
+        player_inventory: currentState.state.player_inventory,
+        nearby_item_ids: currentState.state.nearby_item_ids,
         nearby_npc_ids: currentState.state.nearby_npc_ids,
         kernel_world_state: currentState.kernel_world_state,
       };
@@ -165,16 +480,44 @@
       render();
     }
 
-    async function talk() {
-      const talkButton = document.getElementById('talkButton');
-      const talkButtonLabel = document.getElementById('talkButtonLabel');
-      const npcId = document.getElementById('npcSelect').value;
+    function updateInteractionControls() {
+      const actionType = document.getElementById('actionType').value;
+      const itemSelect = document.getElementById('itemSelect');
+      const targetSelect = document.getElementById('targetSelect');
+      const utterance = document.getElementById('utterance');
+      const requiresItem = actionType === 'offer_item' || actionType === 'use';
+      itemSelect.style.display = requiresItem ? 'block' : 'none';
+      if (selectedInventoryItemId) {
+        itemSelect.value = selectedInventoryItemId;
+      }
+      if (selectedTargetEntityId && Array.from(targetSelect.options).some(option => option.value === selectedTargetEntityId)) {
+        targetSelect.value = selectedTargetEntityId;
+      }
+      utterance.placeholder = actionType === 'ask_question'
+        ? 'Ask a question...'
+        : actionType === 'dialogue'
+          ? 'Say something...'
+          : 'Optional note...';
+      renderSelectionSummary();
+    }
+
+    async function performInteraction() {
+      const interactButton = document.getElementById('interactButton');
+      const interactButtonLabel = document.getElementById('interactButtonLabel');
+      const actionType = document.getElementById('actionType').value;
+      const targetEntityId = document.getElementById('targetSelect').value;
+      const itemEntityId = document.getElementById('itemSelect').value;
+      selectedTargetEntityId = targetEntityId;
+      selectedInventoryItemId = itemEntityId;
       const utterance = document.getElementById('utterance').value;
-      talkButton.disabled = true;
-      talkButton.classList.add('loading');
-      talkButtonLabel.textContent = 'Talking...';
+      interactButton.disabled = true;
+      interactButton.classList.add('loading');
+      interactButtonLabel.textContent = 'Working...';
       try {
-        const result = await api('/api/demo/interact', { method: 'POST', body: JSON.stringify({ npc_id: npcId, utterance }) });
+        const result = await api('/api/demo/interact', {
+          method: 'POST',
+          body: JSON.stringify({ action_type: actionType, target_entity_id: targetEntityId, item_entity_id: itemEntityId, utterance })
+        });
         currentState = result;
         const lines = [];
         for (const turn of result.dialogue) {
@@ -183,11 +526,26 @@
         document.getElementById('dialogue').textContent = lines.join('\n');
         render();
       } finally {
-        talkButton.disabled = false;
-        talkButton.classList.remove('loading');
-        talkButtonLabel.textContent = 'Talk';
+        interactButton.disabled = false;
+        interactButton.classList.remove('loading');
+        interactButtonLabel.textContent = 'Interact';
       }
     }
+
+    document.getElementById('targetSelect').addEventListener('change', event => {
+      selectedTargetEntityId = event.target.value;
+      if (String(selectedTargetEntityId).startsWith('npc.')) {
+        selectedNpcFocusId = selectedTargetEntityId;
+      }
+      renderNpcItemPanel();
+      updateInteractionControls();
+    });
+    document.getElementById('itemSelect').addEventListener('change', event => {
+      selectedInventoryItemId = event.target.value;
+      renderInventoryPanel();
+      renderNpcItemPanel();
+      renderSelectionSummary();
+    });
 
     bootstrap();
     setInterval(refresh, 3000);

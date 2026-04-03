@@ -56,20 +56,44 @@ class DemoState:
     def move_player(self, direction: str) -> bool:
         return self.simulation.move_player(direction)
 
-    def interact(self, npc_id: str, utterance: str) -> dict[str, Any]:
-        nearby_ids = {npc.definition.npc_id for npc in self.simulation.npc_near_player()}
-        if npc_id not in nearby_ids:
-            raise ValueError("npc is not close enough to interact")
+    def interact(
+        self,
+        *,
+        action_type: str,
+        target_entity_id: str,
+        utterance: str,
+        item_entity_id: str = "",
+    ) -> dict[str, Any]:
+        result = self.simulation.perform_action(
+            action_type=action_type,
+            target_entity_id=target_entity_id,
+            utterance=utterance,
+            item_entity_id=item_entity_id,
+        )
+        if result.event is not None:
+            self._ingest_event(result.event)
+        if result.addressed_npc_id is None:
+            self.last_kernel_response = None
+            self.dialogue = [{"speaker": "system", "content": result.narration}]
+            return {"status": "ok", "mode": "local_only"}
+
+        npc_id = result.addressed_npc_id
         history = self.history_by_npc.setdefault(npc_id, [])
+        player_line = result.player_line or utterance
         payload = build_interaction_payload(
             self.simulation,
+            action_type=action_type,
             npc_id=npc_id,
-            utterance=utterance,
+            utterance=player_line,
+            target_entity_id=target_entity_id,
+            item_entity_id=item_entity_id,
             history=history,
         )
         response = self.adapter.respond(payload)
         self.last_kernel_response = response
-        history.append({"speaker": "player", "content": utterance})
+        history.append({"speaker": "player", "content": player_line})
+        if result.narration and action_type not in {"dialogue", "ask_question"}:
+            history.append({"speaker": "system", "content": result.narration})
         if response.get("response") is not None:
             history.append(
                 {
@@ -154,8 +178,12 @@ class DemoHttpApp:
             if method == "POST" and path == "/api/demo/interact":
                 payload = _read_json_body(environ)
                 self._state.interact(
-                    npc_id=str(payload.get("npc_id", "")),
+                    action_type=str(payload.get("action_type", "dialogue")),
+                    target_entity_id=str(
+                        payload.get("target_entity_id") or payload.get("npc_id", "")
+                    ),
                     utterance=str(payload.get("utterance", "")).strip(),
+                    item_entity_id=str(payload.get("item_entity_id", "")).strip(),
                 )
                 return self._json(start_response, 200, self._state.serialize())
             if method == "POST" and path == "/api/demo/events":

@@ -41,6 +41,8 @@ class PlayerAction:
     action_type: str
     utterance: str
     target_entity_id: str
+    item_entity_id: str = ""
+    secondary_target_entity_id: str = ""
     player_intent_tags: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:

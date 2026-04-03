@@ -11,6 +11,9 @@ class ConstantsTestCase(unittest.TestCase):
     def test_supported_action_types_are_defined(self) -> None:
         self.assertIn("dialogue", SUPPORTED_ACTION_TYPES)
         self.assertIn("request_service", SUPPORTED_ACTION_TYPES)
+        self.assertIn("inspect", SUPPORTED_ACTION_TYPES)
+        self.assertIn("use", SUPPORTED_ACTION_TYPES)
+        self.assertIn("attack", SUPPORTED_ACTION_TYPES)
 
     def test_allowed_reaction_intents_are_defined(self) -> None:
         self.assertIn("answer", ALLOWED_REACTION_INTENTS)

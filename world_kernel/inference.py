@@ -462,6 +462,15 @@ def _build_response_parts(
     elif request.player_action.action_type == "offer_item":
         utterance = f"{display_name} considers the offer in light of {first_fact} and responds from a {mood} posture."
         reaction_intent = REACTION_INTENT_ASK_CLARIFICATION
+    elif request.player_action.action_type == "inspect":
+        utterance = f"{display_name} explains what stands out about {first_fact} and keeps {active_goal.lower()} in mind."
+        reaction_intent = REACTION_INTENT_ANSWER
+    elif request.player_action.action_type == "use":
+        utterance = f"{display_name} reacts to the attempted use with caution, grounding everything in {first_fact}."
+        reaction_intent = REACTION_INTENT_ACCEPT_WITH_CONSTRAINT
+    elif request.player_action.action_type == "attack":
+        utterance = f"{display_name} refuses the aggression, warns the player, and stays grounded in {first_fact}."
+        reaction_intent = REACTION_INTENT_DECLINE
     else:
         utterance = f"{display_name} responds with care, keeps {active_goal.lower()} in mind, and stays grounded in {first_fact}."
         reaction_intent = (

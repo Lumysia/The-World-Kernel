@@ -3,12 +3,19 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from typing import cast
 
 from world_kernel.demo_http import create_demo_app
 from world_kernel.persistence import FileKernelStore
 
 
-def _request(app, method: str, path: str, payload: dict | None = None) -> dict:
+JsonDict = dict[str, Any]
+
+
+def _request(
+    app: Any, method: str, path: str, payload: JsonDict | None = None
+) -> JsonDict:
     query_string = ""
     path_info = path
     if "?" in path:
@@ -30,6 +37,7 @@ def _request(app, method: str, path: str, payload: dict | None = None) -> dict:
         },
         start_response,
     )
+    result = cast(list[bytes], result)
     if status_line is None or not status_line.startswith("200"):
         raise AssertionError(status_line)
     return json.loads(b"".join(result).decode("utf-8"))
@@ -43,16 +51,66 @@ class DemoIntegrationTestCase(unittest.TestCase):
             _request(app, "GET", "/api/demo/bootstrap?seed=7")
             _request(app, "POST", "/api/demo/tick", {"steps": 4})
             state = _request(app, "GET", "/api/demo/state")
-            npc_id = state["state"]["nearby_npc_ids"][0]
+            nearby_npc_ids = cast(list[str], state["state"]["nearby_npc_ids"])
+            npc_id = nearby_npc_ids[0]
 
             interaction = _request(
                 app,
                 "POST",
                 "/api/demo/interact",
-                {"npc_id": npc_id, "utterance": "What should I know before tonight?"},
+                {
+                    "action_type": "ask_question",
+                    "target_entity_id": npc_id,
+                    "utterance": "What should I know before tonight?",
+                },
             )
             self.assertEqual(interaction["last_kernel_response"]["status"], "ok")
-            self.assertGreaterEqual(len(interaction["dialogue"]), 2)
+            self.assertGreaterEqual(len(cast(list[object], interaction["dialogue"])), 2)
+
+            _request(app, "POST", "/api/demo/move", {"direction": "right"})
+            item_interaction = _request(
+                app,
+                "POST",
+                "/api/demo/interact",
+                {
+                    "action_type": "offer_item",
+                    "target_entity_id": "npc.blacksmith.mira",
+                    "item_entity_id": "item.ore.sample",
+                    "utterance": "",
+                },
+            )
+            self.assertEqual(item_interaction["last_kernel_response"]["status"], "ok")
+            item_npcs = cast(list[JsonDict], item_interaction["state"]["npcs"])
+            mira = next(
+                npc
+                for npc in item_npcs
+                if npc["npc_id"] == "npc.blacksmith.mira"
+            )
+            self.assertTrue(
+                any(
+                    item["item_id"] == "item.ore.sample"
+                    for item in cast(list[JsonDict], mira["held_items"])
+                )
+            )
+
+            used_interaction = _request(
+                app,
+                "POST",
+                "/api/demo/interact",
+                {
+                    "action_type": "use",
+                    "target_entity_id": "npc.blacksmith.mira",
+                    "item_entity_id": "item.salve.small",
+                    "utterance": "",
+                },
+            )
+            used_npcs = cast(list[JsonDict], used_interaction["state"]["npcs"])
+            mira_after_use = next(
+                npc
+                for npc in used_npcs
+                if npc["npc_id"] == "npc.blacksmith.mira"
+            )
+            self.assertTrue(cast(JsonDict, mira_after_use["condition"])["resolved"])
 
             event_payload = _request(
                 app,
@@ -70,7 +128,9 @@ class DemoIntegrationTestCase(unittest.TestCase):
             store = FileKernelStore(data_path)
             traces = store.load_traces()
             self.assertTrue(traces)
-            self.assertEqual(traces[-1].request_id, interaction["last_kernel_response"]["request_id"])
+            self.assertEqual(
+                traces[-1].request_id, item_interaction["last_kernel_response"]["request_id"]
+            )
 
             world_state = store.load_world_state()
             self.assertGreaterEqual(world_state.tension, 1)

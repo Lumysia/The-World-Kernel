@@ -3,11 +3,18 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from typing import cast
 
 from world_kernel.demo_http import create_demo_app
 
 
-def _request(app, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+JsonDict = dict[str, Any]
+
+
+def _request(
+    app: Any, method: str, path: str, payload: JsonDict | None = None
+) -> tuple[int, JsonDict]:
     query_string = ""
     path_info = path
     if "?" in path:
@@ -31,6 +38,7 @@ def _request(app, method: str, path: str, payload: dict | None = None) -> tuple[
         },
         start_response,
     )
+    result = cast(list[bytes], result)
     raw = b"".join(result)
     if any(name == "Content-Type" and value.startswith("text/html") for name, value in headers):
         return int((status_line or "500").split()[0]), {"html": raw.decode("utf-8")}
@@ -43,7 +51,7 @@ class DemoHttpTestCase(unittest.TestCase):
             app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
             status, page = _request(app, "GET", "/")
             self.assertEqual(status, 200)
-            self.assertIn("Living Village", page["html"])
+            self.assertIn("Living Village", cast(str, page["html"]))
 
             status, payload = _request(app, "GET", "/api/demo/bootstrap?seed=9")
             self.assertEqual(status, 200)
@@ -60,7 +68,7 @@ class DemoHttpTestCase(unittest.TestCase):
 
             _request(app, "POST", "/api/demo/tick", {"steps": 4})
             _, state = _request(app, "GET", "/api/demo/state")
-            nearby = state["state"]["nearby_npc_ids"]
+            nearby = cast(list[str], state["state"]["nearby_npc_ids"])
             self.assertTrue(nearby)
 
             status, interaction = _request(
@@ -68,13 +76,95 @@ class DemoHttpTestCase(unittest.TestCase):
                 "POST",
                 "/api/demo/interact",
                 {
-                    "npc_id": nearby[0],
+                    "action_type": "ask_question",
+                    "target_entity_id": nearby[0],
                     "utterance": "How is work going today?",
                 },
             )
             self.assertEqual(status, 200)
             self.assertTrue(interaction["dialogue"])
             self.assertEqual(interaction["last_kernel_response"]["status"], "ok")
+
+    def test_item_actions_flow_through_http(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
+            _request(app, "GET", "/api/demo/bootstrap?seed=7")
+            _request(app, "POST", "/api/demo/move", {"direction": "right"})
+            status, state = _request(app, "GET", "/api/demo/state")
+            self.assertEqual(status, 200)
+            self.assertIn("npc.blacksmith.mira", state["state"]["nearby_npc_ids"])
+            npcs = cast(list[JsonDict], state["state"]["npcs"])
+            mira = next(
+                npc for npc in npcs if npc["npc_id"] == "npc.blacksmith.mira"
+            )
+            self.assertTrue(mira["held_items"])
+            self.assertIn("repair", cast(list[object], mira["wanted_item_tags"]))
+
+            status, given = _request(
+                app,
+                "POST",
+                "/api/demo/interact",
+                {
+                    "action_type": "offer_item",
+                    "target_entity_id": "npc.blacksmith.mira",
+                    "item_entity_id": "item.ore.sample",
+                    "utterance": "",
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn(
+                "item.ore.sample",
+                [item["item_id"] for item in cast(list[JsonDict], given["state"]["player_inventory"])],
+            )
+            given_npcs = cast(list[JsonDict], given["state"]["npcs"])
+            mira_after_give = next(
+                npc for npc in given_npcs if npc["npc_id"] == "npc.blacksmith.mira"
+            )
+            self.assertTrue(
+                any(
+                    item["item_id"] == "item.ore.sample"
+                    for item in cast(list[JsonDict], mira_after_give["held_items"])
+                )
+            )
+
+            status, used = _request(
+                app,
+                "POST",
+                "/api/demo/interact",
+                {
+                    "action_type": "use",
+                    "target_entity_id": "player",
+                    "item_entity_id": "item.bread.ration",
+                    "utterance": "",
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn(
+                "item.bread.ration",
+                [item["item_id"] for item in cast(list[JsonDict], used["state"]["player_inventory"])],
+            )
+
+            status, used = _request(
+                app,
+                "POST",
+                "/api/demo/interact",
+                {
+                    "action_type": "use",
+                    "target_entity_id": "npc.blacksmith.mira",
+                    "item_entity_id": "item.salve.small",
+                    "utterance": "",
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn(
+                "item.salve.small",
+                [item["item_id"] for item in cast(list[JsonDict], used["state"]["player_inventory"])],
+            )
+            used_npcs = cast(list[JsonDict], used["state"]["npcs"])
+            mira_after_use = next(
+                npc for npc in used_npcs if npc["npc_id"] == "npc.blacksmith.mira"
+            )
+            self.assertTrue(cast(JsonDict, mira_after_use["condition"])["resolved"])
 
     def test_manual_event_ingests_into_kernel_world_state(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

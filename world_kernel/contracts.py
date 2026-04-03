@@ -25,6 +25,10 @@ def parse_interaction_request(payload: dict[str, Any]) -> InteractionRequest:
         action_type=str(player_action_payload.get("action_type", "")),
         utterance=str(player_action_payload.get("utterance", "")),
         target_entity_id=str(player_action_payload.get("target_entity_id", "")),
+        item_entity_id=str(player_action_payload.get("item_entity_id", "")),
+        secondary_target_entity_id=str(
+            player_action_payload.get("secondary_target_entity_id", "")
+        ),
         player_intent_tags=tuple(
             str(tag) for tag in player_action_payload.get("player_intent_tags", [])
         ),
