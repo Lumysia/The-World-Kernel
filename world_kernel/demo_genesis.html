@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Kernel — Genesis PCG Pipeline</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: #111418; color: #e0e6f0; }
+    .top-bar { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: #181c22; border-bottom: 1px solid #2a3040; }
+    .top-bar a { color: #8ab4f8; text-decoration: none; font-size: 13px; }
+    .top-bar h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .layout { display: grid; grid-template-columns: 380px 1fr; gap: 0; min-height: calc(100vh - 48px); }
+    .sidebar { background: #161a20; border-right: 1px solid #2a3040; padding: 20px; overflow-y: auto; }
+    .main { padding: 20px; overflow-y: auto; }
+    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; color: #8899b4; margin: 20px 0 8px; }
+    h2:first-child { margin-top: 0; }
+    textarea { width: 100%; min-height: 100px; padding: 10px; background: #0d1117; color: #e0e6f0; border: 1px solid #30394a; border-radius: 8px; font-family: inherit; font-size: 14px; resize: vertical; }
+    .controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .controls label { font-size: 12px; color: #8899b4; display: flex; align-items: center; gap: 4px; }
+    .controls input[type="number"] { width: 56px; padding: 6px; background: #0d1117; color: #e0e6f0; border: 1px solid #30394a; border-radius: 6px; }
+    button { background: #1f6feb; color: white; border: none; border-radius: 8px; padding: 10px 18px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    button:hover { background: #388bfd; }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    button.secondary { background: #252c3a; border: 1px solid #3a4560; }
+    button.secondary:hover { background: #303a50; }
+    .triples-list { display: grid; gap: 6px; margin-top: 8px; }
+    .triple-card { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #1a1f28; border: 1px solid #2a3345; border-radius: 8px; font-size: 13px; }
+    .triple-card .subj { color: #7ee787; font-weight: 600; }
+    .triple-card .rel { color: #d2a8ff; }
+    .triple-card .obj { color: #79c0ff; font-weight: 600; }
+    .triple-card .arrow { color: #484f5a; }
+    .params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .param-chip { padding: 6px 10px; background: #1a1f28; border: 1px solid #2a3345; border-radius: 8px; font-size: 12px; }
+    .param-chip .label { color: #8899b4; }
+    .param-chip .value { color: #e0e6f0; font-weight: 600; }
+    .map-container { margin-top: 12px; }
+    #mapGrid { display: grid; gap: 1px; background: #0a0d12; padding: 1px; border-radius: 8px; width: fit-content; }
+    .cell { width: 28px; height: 28px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+    .empty-state { color: #5a6a84; font-size: 13px; padding: 24px; text-align: center; border: 1px dashed #2a3345; border-radius: 10px; margin-top: 12px; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .presets button { padding: 6px 12px; font-size: 12px; font-weight: 400; }
+    .pipeline-step { margin-top: 16px; padding: 12px; border: 1px solid #2a3345; border-radius: 10px; background: #13171d; }
+    .pipeline-step .step-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .step-num { width: 22px; height: 22px; border-radius: 999px; background: #1f6feb; color: white; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+    .step-num.done { background: #238636; }
+    .step-title { font-weight: 600; font-size: 13px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .legend-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #8899b4; }
+    .legend-swatch { width: 16px; height: 16px; border-radius: 3px; }
+    .memory-section { margin-top: 20px; }
+    .memory-card { padding: 8px 10px; background: #1a1f28; border: 1px solid #2a3345; border-radius: 8px; font-size: 12px; margin-top: 6px; }
+    .memory-card .mem-type { color: #d2a8ff; font-weight: 600; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }
+    .memory-card .mem-summary { margin-top: 4px; color: #c5cee0; }
+    .memory-card .mem-meta { margin-top: 4px; color: #5a6a84; font-size: 11px; }
+    .npc-tab-bar { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+    .npc-tab { padding: 5px 10px; font-size: 12px; background: #1a1f28; border: 1px solid #2a3345; border-radius: 999px; cursor: pointer; color: #8899b4; }
+    .npc-tab:hover { border-color: #4a5a74; }
+    .npc-tab.active { border-color: #1f6feb; color: #8ab4f8; background: #152238; }
+    .world-state-card { padding: 10px; background: #1a1f28; border: 1px solid #2a3345; border-radius: 8px; margin-top: 8px; }
+    .tension-bar { height: 6px; background: #252c38; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+    .tension-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <h1>The World Kernel</h1>
+    <a href="/">Village Demo</a>
+    <a href="/genesis">Genesis PCG</a>
+  </div>
+  <div class="layout">
+    <div class="sidebar">
+      <h2>Narrative Input</h2>
+      <textarea id="narrative" placeholder="Describe a world region...">Ancient ruins stand in a dark marsh, surrounded by dense forest. A stone tower overlooks the river that winds south of a small village. The village temple sits near the market square.</textarea>
+      <div class="controls">
+        <label>W <input id="mapWidth" type="number" value="20" min="8" max="40"></label>
+        <label>H <input id="mapHeight" type="number" value="16" min="8" max="30"></label>
+        <label>Seed <input id="mapSeed" type="number" value="" placeholder="auto"></label>
+      </div>
+      <div class="controls" style="margin-top: 8px">
+        <button id="generateBtn" onclick="runPipeline()">Generate Map</button>
+        <button class="secondary" onclick="runExtractOnly()">Extract Only</button>
+      </div>
+      <h2>Presets</h2>
+      <div class="presets">
+        <button class="secondary" onclick="loadPreset('marsh')">Marsh Ruins</button>
+        <button class="secondary" onclick="loadPreset('mountain')">Mountain Keep</button>
+        <button class="secondary" onclick="loadPreset('coast')">Coastal Village</button>
+        <button class="secondary" onclick="loadPreset('desert')">Desert Oasis</button>
+        <button class="secondary" onclick="loadPreset('forest')">Forest Temple</button>
+      </div>
+
+      <div class="memory-section">
+        <h2>Kernel Memory</h2>
+        <button class="secondary" onclick="loadMemory()" style="font-size:12px; padding:6px 12px">Refresh Memory</button>
+        <div id="worldStatePanel"></div>
+        <div class="npc-tab-bar" id="npcTabs"></div>
+        <div id="npcMemoryPanel"></div>
+      </div>
+    </div>
+
+    <div class="main">
+      <div id="step1" class="pipeline-step">
+        <div class="step-header">
+          <span class="step-num" id="step1Num">1</span>
+          <span class="step-title">O-R-O Triple Extraction</span>
+        </div>
+        <div id="triplesOutput">
+          <div class="empty-state">Enter a narrative and click Generate to extract spatial predicates.</div>
+        </div>
+      </div>
+
+      <div id="step2" class="pipeline-step">
+        <div class="step-header">
+          <span class="step-num" id="step2Num">2</span>
+          <span class="step-title">Biome Parameters</span>
+        </div>
+        <div id="paramsOutput">
+          <div class="empty-state">Parameters will be derived from extracted triples.</div>
+        </div>
+      </div>
+
+      <div id="step3" class="pipeline-step">
+        <div class="step-header">
+          <span class="step-num" id="step3Num">3</span>
+          <span class="step-title">Generated Tilemap (Cellular Automata + Value Noise)</span>
+        </div>
+        <div id="mapOutput">
+          <div class="empty-state">The tilemap will appear here after generation.</div>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      marsh: "Ancient ruins stand in a dark marsh, surrounded by dense forest. A stone tower overlooks the river that winds south of a small village.",
+      mountain: "A great castle sits atop the mountain, overlooking the village below. The road winds between the forest and the river, leading to the gate.",
+      coast: "A busy port lies beside the lake, near a sprawling market. The village temple stands at the edge of the plains, with farms along the road.",
+      desert: "An oasis lies in the heart of the desert. Ruins of a temple stand near the camp, surrounded by dunes. A road leads west of the village.",
+      forest: "A hidden temple in the deep forest, near a quiet grove. Ruins lie beside the creek, south of an old bridge. A cave sits at the edge of the mountain.",
+    };
+
+    const TILE_COLORS = {
+      grass: '#4a7c4f', plains: '#6a9a50', forest: '#2d5a2e', marsh: '#4a6a3a',
+      water: '#2e6a9e', river: '#2e6a9e', lake: '#2e6a9e',
+      sand: '#c2a85a', desert: '#c2a85a',
+      mountain: '#7a7a8a', stone: '#6a6a7a', cliff: '#5a5a6a',
+      ruins: '#8a7a6a', village: '#9a8070', path: '#8a7a5a', road: '#8a7a5a',
+      bridge: '#9a8a6a', gate: '#6a7a8a', tower: '#5a6a7a',
+      temple: '#8a6a9a', cave: '#4a4a5a', mine: '#4a4a5a',
+      forge: '#8a5a4a', tavern: '#6a5a7a', market: '#9a8a5a', farm: '#7a9a4a',
+      garden: '#4a8a6a', plaza: '#8a8a7a', port: '#5a7a8a',
+      lava: '#c44a2a', volcano: '#8a3a2a', oasis: '#4a9a7a',
+      graveyard: '#5a5a5a', camp: '#8a7a5a',
+    };
+    const TILE_ICONS = {
+      ruins: '\u2302', tower: '\u2666', temple: '\u2617', castle: '\u265C',
+      gate: '\u2693', bridge: '\u2550', cave: '\u25D5', mine: '\u26CF',
+      village: '\u2302', forge: '\u2692', tavern: '\u266B', market: '\u2606',
+      farm: '\u2698', port: '\u2693', oasis: '\u2740', graveyard: '\u271D',
+      camp: '\u26FA', volcano: '\u25B2',
+    };
+
+    let lastResult = null;
+    let memoryData = null;
+    let selectedNpcId = null;
+
+    function loadPreset(key) {
+      document.getElementById('narrative').value = PRESETS[key];
+    }
+
+    async function api(path, body) {
+      const r = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return r.json();
+    }
+
+    async function runExtractOnly() {
+      const narrative = document.getElementById('narrative').value;
+      const data = await api('/api/demo/pcg/extract', { narrative });
+      renderTriples(data.triples);
+      document.getElementById('step1Num').classList.add('done');
+    }
+
+    async function runPipeline() {
+      const btn = document.getElementById('generateBtn');
+      btn.disabled = true;
+      btn.textContent = 'Generating...';
+      try {
+        const narrative = document.getElementById('narrative').value;
+        const width = parseInt(document.getElementById('mapWidth').value) || 20;
+        const height = parseInt(document.getElementById('mapHeight').value) || 16;
+        const seedInput = document.getElementById('mapSeed').value;
+        const body = { narrative, width, height };
+        if (seedInput) body.seed = parseInt(seedInput);
+
+        const data = await api('/api/demo/pcg/generate', body);
+        lastResult = data;
+
+        renderTriples(data.triples);
+        document.getElementById('step1Num').classList.add('done');
+
+        renderParameters(data.parameters);
+        document.getElementById('step2Num').classList.add('done');
+
+        renderMap(data);
+        document.getElementById('step3Num').classList.add('done');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate Map';
+      }
+    }
+
+    function renderTriples(triples) {
+      const container = document.getElementById('triplesOutput');
+      if (!triples.length) {
+        container.innerHTML = '<div class="empty-state">No spatial predicates found. Try adding recognizable landmarks (ruins, forest, river, village, etc.)</div>';
+        return;
+      }
+      container.innerHTML = triples.map(t => `
+        <div class="triple-card">
+          <span class="subj">${t.subject}</span>
+          <span class="arrow">\u2192</span>
+          <span class="rel">${t.relation}</span>
+          <span class="arrow">\u2192</span>
+          <span class="obj">${t.object}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderParameters(params) {
+      const container = document.getElementById('paramsOutput');
+      const biomes = [params.primary_biome, ...params.secondary_biomes].join(', ');
+      container.innerHTML = `
+        <div class="params-grid">
+          <div class="param-chip"><span class="label">Primary biome: </span><span class="value">${params.primary_biome}</span></div>
+          <div class="param-chip"><span class="label">Secondary: </span><span class="value">${params.secondary_biomes.join(', ') || 'none'}</span></div>
+          <div class="param-chip"><span class="label">Density: </span><span class="value">${(params.density * 100).toFixed(0)}%</span></div>
+          <div class="param-chip"><span class="label">Water level: </span><span class="value">${(params.water_level * 100).toFixed(0)}%</span></div>
+          <div class="param-chip"><span class="label">Elevation bias: </span><span class="value">${params.elevation_bias.toFixed(2)}</span></div>
+          <div class="param-chip"><span class="label">Features: </span><span class="value">${params.feature_placements.length} placed</span></div>
+        </div>
+      `;
+    }
+
+    function renderMap(data) {
+      const container = document.getElementById('mapOutput');
+      const grid = document.createElement('div');
+      grid.id = 'mapGrid';
+      grid.style.gridTemplateColumns = `repeat(${data.width}, 28px)`;
+      const usedTiles = new Set();
+      for (const row of data.tiles) {
+        for (const tile of row) {
+          usedTiles.add(tile);
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.style.background = TILE_COLORS[tile] || '#333';
+          cell.textContent = TILE_ICONS[tile] || '';
+          cell.title = tile;
+          grid.appendChild(cell);
+        }
+      }
+      container.innerHTML = '';
+      container.appendChild(grid);
+
+      const legend = document.getElementById('legend');
+      legend.innerHTML = Array.from(usedTiles).sort().map(t =>
+        `<span class="legend-item"><span class="legend-swatch" style="background:${TILE_COLORS[t] || '#333'}"></span>${t}</span>`
+      ).join('');
+    }
+
+    async function loadMemory() {
+      try {
+        const r = await fetch('/api/demo/memory');
+        memoryData = await r.json();
+        renderWorldState();
+        renderNpcTabs();
+      } catch (e) {
+        document.getElementById('worldStatePanel').innerHTML = '<div class="empty-state">No memory data yet. Interact with NPCs in the village demo first.</div>';
+      }
+    }
+
+    function renderWorldState() {
+      const panel = document.getElementById('worldStatePanel');
+      if (!memoryData?.world_state) {
+        panel.innerHTML = '<div class="empty-state">No world state recorded yet.</div>';
+        return;
+      }
+      const ws = memoryData.world_state;
+      const tensionPct = ((ws.tension || 0) / 5 * 100).toFixed(0);
+      const tensionColor = ws.tension <= 1 ? '#238636' : ws.tension <= 3 ? '#d29922' : '#da3633';
+      const incidents = (ws.recent_incidents || []).slice(-3).map(i =>
+        `<div class="memory-card"><div class="mem-summary">${i.summary || i}</div></div>`
+      ).join('');
+      panel.innerHTML = `
+        <div class="world-state-card">
+          <div style="font-size:12px;color:#8899b4">World tension</div>
+          <div class="tension-bar"><div class="tension-fill" style="width:${tensionPct}%;background:${tensionColor}"></div></div>
+          <div style="font-size:11px;color:#5a6a84;margin-top:4px">${ws.tension}/5</div>
+          ${incidents ? '<div style="margin-top:8px;font-size:12px;color:#8899b4">Recent incidents</div>' + incidents : ''}
+        </div>
+      `;
+    }
+
+    function renderNpcTabs() {
+      const tabs = document.getElementById('npcTabs');
+      if (!memoryData?.npcs) { tabs.innerHTML = ''; return; }
+      const ids = Object.keys(memoryData.npcs);
+      if (!selectedNpcId || !ids.includes(selectedNpcId)) selectedNpcId = ids[0];
+      tabs.innerHTML = ids.map(id => {
+        const label = id.split('.').pop();
+        return `<span class="npc-tab ${id === selectedNpcId ? 'active' : ''}" onclick="selectNpcMemory('${id}')">${label}</span>`;
+      }).join('');
+      renderNpcMemory();
+    }
+
+    function selectNpcMemory(id) {
+      selectedNpcId = id;
+      renderNpcTabs();
+    }
+
+    function renderNpcMemory() {
+      const panel = document.getElementById('npcMemoryPanel');
+      if (!memoryData?.npcs?.[selectedNpcId]) {
+        panel.innerHTML = '<div class="empty-state">No data for this NPC.</div>';
+        return;
+      }
+      const npc = memoryData.npcs[selectedNpcId];
+      let html = '';
+
+      if (npc.state) {
+        const s = npc.state;
+        const mood = s.emotional_posture?.mood || 'steady';
+        const goals = (s.goals || []).map(g => g.summary).join(', ') || 'none';
+        const rels = (s.relationships || []).map(r => `${r.target_id}: ${r.stance}/${r.trust}`).join(', ') || 'none';
+        html += `<div class="memory-card"><div class="mem-type">NPC State</div>
+          <div class="mem-summary">Mood: ${mood} | Goals: ${goals}</div>
+          <div class="mem-meta">Relationships: ${rels}</div></div>`;
+      }
+
+      for (const m of (npc.memories || []).slice(-5)) {
+        html += `<div class="memory-card"><div class="mem-type">Memory (${m.record_type})</div>
+          <div class="mem-summary">${m.summary}</div>
+          <div class="mem-meta">salience: ${m.salience} | ${m.created_at || ''}</div></div>`;
+      }
+
+      for (const c of (npc.chronicles || []).slice(-5)) {
+        html += `<div class="memory-card"><div class="mem-type">Chronicle</div>
+          <div class="mem-summary">${c.summary}</div>
+          <div class="mem-meta">${c.occurred_at || ''}</div></div>`;
+      }
+
+      if (!html) html = '<div class="empty-state">No memories yet. Interact with this NPC in the village demo.</div>';
+      panel.innerHTML = html;
+    }
+
+    // Auto-load memory on page open
+    loadMemory();
+  </script>
+</body>
+</html>

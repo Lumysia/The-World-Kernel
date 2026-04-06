@@ -186,6 +186,47 @@ class DemoHttpTestCase(unittest.TestCase):
             recent_events = cast(list[JsonDict], attacked["state"]["recent_events"])
             self.assertTrue(any("left shaken" in str(event["summary"]) for event in recent_events))
 
+    def test_pcg_extract_and_generate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
+            status, data = _request(
+                app,
+                "POST",
+                "/api/demo/pcg/extract",
+                {"narrative": "Ruins in the marsh near a forest."},
+            )
+            self.assertEqual(status, 200)
+            self.assertGreater(len(data["triples"]), 0)
+            self.assertEqual(data["triples"][0]["subject"], "ruins")
+
+            status, tilemap = _request(
+                app,
+                "POST",
+                "/api/demo/pcg/generate",
+                {"narrative": "Ruins in the marsh near a forest.", "width": 12, "height": 8, "seed": 42},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(tilemap["width"], 12)
+            self.assertEqual(tilemap["height"], 8)
+            self.assertIn("tiles", tilemap)
+            self.assertIn("parameters", tilemap)
+
+    def test_memory_endpoint_returns_structure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
+            _request(app, "GET", "/api/demo/bootstrap?seed=7")
+            status, data = _request(app, "GET", "/api/demo/memory")
+            self.assertEqual(status, 200)
+            self.assertIn("npcs", data)
+            self.assertIn("npc.blacksmith.mira", data["npcs"])
+
+    def test_genesis_page_returns_html(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
+            status, page = _request(app, "GET", "/genesis")
+            self.assertEqual(status, 200)
+            self.assertIn("Genesis PCG", cast(str, page["html"]))
+
     def test_manual_event_ingests_into_kernel_world_state(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})

@@ -17,6 +17,8 @@ from world_kernel.demo_bridge import build_interaction_payload
 from world_kernel.demo_bridge import build_world_event_payload
 from world_kernel.demo_sim import DemoEvent
 from world_kernel.demo_sim import VillageSimulation
+from world_kernel.pcg import extract_triples
+from world_kernel.pcg import narrative_to_tilemap
 
 
 @dataclass
@@ -149,6 +151,44 @@ class DemoHttpApp:
         self._index_html = Path(__file__).with_name("demo_index.html").read_text(
             encoding="utf-8"
         )
+        self._genesis_html = Path(__file__).with_name("demo_genesis.html").read_text(
+            encoding="utf-8"
+        )
+
+    def _collect_memory_state(self) -> dict[str, Any]:
+        """Collect kernel memory/chronicle/NPC state for the UI."""
+        store = self._state.adapter.service.store
+        result: dict[str, Any] = {"npcs": {}, "world_state": None}
+        try:
+            world_state = store.load_world_state()
+            if world_state is not None:
+                result["world_state"] = world_state.to_dict()
+        except Exception:
+            pass
+        for npc_id in self._state.simulation.npc_states:
+            npc_data: dict[str, Any] = {
+                "memories": [],
+                "chronicles": [],
+                "state": None,
+            }
+            try:
+                retrieval = store.load_memory_retrieval(npc_id, limit=10)
+                npc_data["memories"] = [m.to_dict() for m in retrieval.records]
+            except Exception:
+                pass
+            try:
+                retrieval = store.load_chronicle_retrieval(npc_id, limit=10)
+                npc_data["chronicles"] = [c.to_dict() for c in retrieval.records]
+            except Exception:
+                pass
+            try:
+                npc_state = store.load_npc_state(npc_id)
+                if npc_state is not None:
+                    npc_data["state"] = npc_state.to_dict()
+            except Exception:
+                pass
+            result["npcs"][npc_id] = npc_data
+        return result
 
     def __call__(self, environ: dict[str, Any], start_response: Any) -> list[bytes]:
         method = str(environ.get("REQUEST_METHOD", "GET")).upper()
@@ -204,6 +244,30 @@ class DemoHttpApp:
                     200,
                     self._state.serialize() | {"ingested_event": envelope},
                 )
+            if method == "POST" and path == "/api/demo/pcg/extract":
+                payload = _read_json_body(environ)
+                narrative = str(payload.get("narrative", ""))
+                triples = extract_triples(narrative)
+                return self._json(start_response, 200, {
+                    "narrative": narrative,
+                    "triples": [t.to_dict() for t in triples],
+                })
+            if method == "POST" and path == "/api/demo/pcg/generate":
+                payload = _read_json_body(environ)
+                narrative = str(payload.get("narrative", ""))
+                width = int(payload.get("width", 20))
+                height = int(payload.get("height", 16))
+                seed = payload.get("seed")
+                seed_int = int(seed) if seed is not None else None
+                tilemap = narrative_to_tilemap(
+                    narrative, width=width, height=height, seed=seed_int,
+                )
+                return self._json(start_response, 200, tilemap.to_dict())
+            if method == "GET" and path == "/api/demo/memory":
+                memory_data = self._collect_memory_state()
+                return self._json(start_response, 200, memory_data)
+            if method == "GET" and path == "/genesis":
+                return self._html(start_response, self._genesis_html)
             return self._json(start_response, 404, {"error": "not_found"})
         except ValueError as error:
             return self._json(start_response, 400, {"error": str(error)})

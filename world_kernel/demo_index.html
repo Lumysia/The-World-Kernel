@@ -81,6 +81,11 @@
   </style>
 </head>
 <body>
+  <div style="display:flex;align-items:center;gap:16px;padding:10px 16px;background:#1a1e26;border-bottom:1px solid #2a3040;font-size:13px">
+    <strong style="font-size:15px">The World Kernel</strong>
+    <a href="/" style="color:#8ab4f8;text-decoration:none">Village Demo</a>
+    <a href="/genesis" style="color:#8ab4f8;text-decoration:none">Genesis PCG</a>
+  </div>
   <div class="layout">
     <div class="panel">
       <h2>Living Village</h2>
@@ -130,6 +135,8 @@
       <div id="debug" class="small mono"></div>
       <h3>Recent Events</h3>
       <ul id="events" class="small"></ul>
+      <h3>Kernel Memory <button onclick="refreshMemory()" style="font-size:11px;padding:3px 8px;vertical-align:middle">Refresh</button></h3>
+      <div id="memoryPanel" class="small mono" style="max-height:300px;overflow-y:auto"></div>
     </div>
   </div>
   <script>
@@ -570,6 +577,41 @@
       renderNpcItemPanel();
       renderSelectionSummary();
     });
+
+    async function refreshMemory() {
+      try {
+        const r = await fetch('/api/demo/memory');
+        const data = await r.json();
+        const panel = document.getElementById('memoryPanel');
+        let html = '';
+        if (data.world_state) {
+          html += `<div style="margin-bottom:8px;padding:6px;background:#171b22;border:1px solid #313a4a;border-radius:6px"><b>World tension:</b> ${data.world_state.tension}/5</div>`;
+        }
+        for (const [npcId, npc] of Object.entries(data.npcs || {})) {
+          const label = npcId.split('.').pop();
+          const mems = (npc.memories || []).slice(-3);
+          const chrons = (npc.chronicles || []).slice(-2);
+          if (!mems.length && !chrons.length && !npc.state) continue;
+          html += `<div style="margin-bottom:8px;padding:6px;background:#171b22;border:1px solid #313a4a;border-radius:6px">`;
+          html += `<b>${label}</b>`;
+          if (npc.state) {
+            const mood = npc.state.emotional_posture?.mood || 'steady';
+            const stance = (npc.state.relationships || []).map(r => `${r.target_id}:${r.stance}`).join(' ') || '';
+            html += ` <span style="color:#8899b4">[${mood}${stance ? ' ' + stance : ''}]</span>`;
+          }
+          for (const m of mems) {
+            html += `<div style="color:#a0b0c8;margin-top:3px">\u2022 ${m.summary}</div>`;
+          }
+          for (const c of chrons) {
+            html += `<div style="color:#7a8a9a;margin-top:3px">\u25E6 ${c.summary}</div>`;
+          }
+          html += '</div>';
+        }
+        panel.innerHTML = html || '<div style="color:#5a6a84">No memory data yet.</div>';
+      } catch(e) {
+        document.getElementById('memoryPanel').innerHTML = '<div style="color:#5a6a84">Could not load memory.</div>';
+      }
+    }
 
     bootstrap();
     setInterval(refresh, 3000);
