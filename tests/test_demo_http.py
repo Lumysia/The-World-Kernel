@@ -51,7 +51,7 @@ class DemoHttpTestCase(unittest.TestCase):
             app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
             status, page = _request(app, "GET", "/")
             self.assertEqual(status, 200)
-            self.assertIn("Living Village", cast(str, page["html"]))
+            self.assertIn("Village Demo", cast(str, page["html"]))
 
             status, payload = _request(app, "GET", "/api/demo/bootstrap?seed=9")
             self.assertEqual(status, 200)
