@@ -265,10 +265,18 @@ class InteractionService:
     def _build_memory_record(
         self, request: InteractionRequest, utterance: str
     ) -> MemoryRecord:
+        player_said = request.player_action.utterance.strip()
+        if player_said and request.player_action.action_type in {
+            "dialogue",
+            "ask_question",
+        }:
+            summary = f"Player said: {player_said} | NPC replied: {utterance}"
+        else:
+            summary = utterance
         return MemoryRecord(
             memory_id=str(uuid4()),
             npc_id=request.addressed_npc_id,
-            summary=utterance,
+            summary=summary,
             source_request_id=request.request_id,
             salience=DEFAULT_MEMORY_SALIENCE,
             created_at=_utc_now(),

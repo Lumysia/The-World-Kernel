@@ -303,6 +303,10 @@ def _build_litellm_messages(
         "Use one of: answer, ask_clarification, accept, decline, accept_with_constraint, redirect. "
         "Do not claim authoritative world changes. Keep the response concise and grounded in supplied facts."
     )
+    recent_history = [
+        {"speaker": turn.speaker, "content": turn.content}
+        for turn in request.recent_history
+    ]
     user_payload: dict[str, Any] = {
         "request": {
             "request_id": request.request_id,
@@ -322,6 +326,7 @@ def _build_litellm_messages(
         "memory_summaries": list(memory_summaries),
         "chronicle_summaries": list(chronicle_summaries),
         "grounding_refs": list(grounding_refs),
+        "recent_history": recent_history,
     }
     return [
         {"role": "system", "content": system_prompt},
