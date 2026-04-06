@@ -75,6 +75,9 @@
     .action-row button { flex: 1; padding: 8px; }
     .hint { margin-top: 6px; color: #9fb1d0; font-size: 12px; }
     .summary-box { margin-top: 8px; padding: 8px; border-radius: 8px; background: #171b22; border: 1px solid #313a4a; }
+    .status-chip { border-radius: 999px; padding: 2px 8px; font-size: 12px; border: 1px solid #4c5c77; background: #1f2836; color: #dce7ff; }
+    .status-chip.status-alert { border-color: #b98a3d; background: #3b2d16; color: #ffd89a; }
+    .tile.status-alert { box-shadow: 0 0 0 2px #d89c3d inset; }
   </style>
 </head>
 <body>
@@ -206,6 +209,16 @@
       return itemIcons[item?.tags?.[0]] || '•';
     }
 
+    function getNpcStatus(npc) {
+      return npc?.status || { code: 'default', summary: 'No unusual status.', is_default: true };
+    }
+
+    function statusChipMarkup(status) {
+      const safeStatus = status || { code: 'default', summary: 'No unusual status.', is_default: true };
+      const label = safeStatus.is_default ? 'normal' : safeStatus.code;
+      return `<span class="status-chip ${safeStatus.is_default ? '' : 'status-alert'}">Status: ${label}</span>`;
+    }
+
     function renderSelectionPills() {
       const inventoryStrip = document.getElementById('inventorySelection');
       const npcStrip = document.getElementById('npcSelection');
@@ -215,7 +228,7 @@
         ? `<span class="selection-pill">Selected item: ${selectedItem.display_name}</span>`
         : `<span class="selection-pill">Selected item: none</span>`;
       npcStrip.innerHTML = selectedNpc
-        ? `<span class="selection-pill">Selected NPC: ${selectedNpc.name}</span>`
+        ? `<span class="selection-pill">Selected NPC: ${selectedNpc.name}</span>${statusChipMarkup(getNpcStatus(selectedNpc))}`
         : `<span class="selection-pill">Selected NPC: none</span>`;
     }
 
@@ -298,6 +311,7 @@
       if (!npc) return;
       const held = (npc.held_items || []).map(item => item.display_name).join(', ') || 'Nothing obvious';
       const wanted = (npc.wanted_item_tags || []).map(tag => `<span class="tag">${tag}</span>`).join('') || '<span class="tag">none</span>';
+      const status = getNpcStatus(npc);
       const condition = npc.condition
         ? `<div class="hint">${npc.condition.resolved ? 'Resolved' : 'Need'}: ${npc.condition.summary}</div>`
         : '<div class="hint">No urgent item need.</div>';
@@ -306,6 +320,8 @@
       detail.innerHTML = `
         <div class="detail-title"><span>${npc.name}</span><span class="icon">${npcIcons[npc.role] || 'N'}</span></div>
         <div class="small detail-meta">${npc.item_focus}</div>
+        <div class="selection-strip">${statusChipMarkup(status)}</div>
+        <div class="hint">${status.summary}</div>
         <div class="hint">Holding: ${held}</div>
         <div class="tag-row">${wanted}</div>
         ${condition}
@@ -380,14 +396,22 @@
           if (currentState.state.player.position.x === x && currentState.state.player.position.y === y) {
             tile.textContent = '🙂';
           } else if (npcByPos.has(key)) {
-            tile.textContent = npcIcons[npcByPos.get(key).role] || 'N';
+            const npc = npcByPos.get(key);
+            const status = getNpcStatus(npc);
+            tile.textContent = status.is_default ? (npcIcons[npc.role] || 'N') : '!';
+            if (!status.is_default) {
+              tile.classList.add('status-alert');
+            }
+            tile.title = `${npc.name} (${npc.role}) — status: ${status.code}. ${status.summary}`;
           } else if (itemByPos.has(key)) {
             const tags = itemByPos.get(key).tags || [];
             tile.textContent = itemIcons[tags[0]] || '•';
           } else {
             tile.textContent = icons[type] || '';
           }
-          tile.title = `${type} (${x},${y})`;
+          if (!tile.title) {
+            tile.title = `${type} (${x},${y})`;
+          }
           grid.appendChild(tile);
         }
       }

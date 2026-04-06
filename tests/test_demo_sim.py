@@ -25,6 +25,14 @@ class DemoSimulationTestCase(unittest.TestCase):
 
     def test_bridge_builds_kernel_interaction_payload(self) -> None:
         simulation = VillageSimulation.create(seed=7)
+        simulation.player_position = (6, 5)
+        simulation.npc_states["npc.blacksmith.mira"].position = (6, 5)
+        simulation.perform_action(
+            action_type="attack",
+            target_entity_id="npc.blacksmith.mira",
+            item_entity_id="",
+            utterance="",
+        )
         payload = build_interaction_payload(
             simulation,
             action_type="dialogue",
@@ -44,6 +52,7 @@ class DemoSimulationTestCase(unittest.TestCase):
         self.assertTrue(
             any("current item-related condition" in fact for fact in world_facts)
         )
+        self.assertTrue(any("current status is shaken" in fact for fact in world_facts))
 
     def test_simulation_give_and_use_apply_authoritative_item_changes(self) -> None:
         simulation = VillageSimulation.create(seed=7)
@@ -119,6 +128,18 @@ class DemoSimulationTestCase(unittest.TestCase):
         attack_event = attack_result.event
         assert attack_event is not None
         self.assertEqual(attack_event.keywords[0], "attack")
+        self.assertIn("shaken", attack_result.narration)
+        status = simulation.describe_npc_status("npc.guard.ren")
+        self.assertEqual(status["code"], "shaken")
+        self.assertFalse(cast(bool, status["is_default"]))
+
+        npc_inspect_after_attack = simulation.perform_action(
+            action_type="inspect",
+            target_entity_id="npc.guard.ren",
+            item_entity_id="",
+            utterance="",
+        )
+        self.assertIn("Current status: shaken", npc_inspect_after_attack.narration)
 
     def test_bridge_builds_world_event_payload(self) -> None:
         simulation = VillageSimulation.create(seed=7)
@@ -134,12 +155,23 @@ class DemoSimulationTestCase(unittest.TestCase):
 
     def test_serialized_state_exposes_npc_item_metadata(self) -> None:
         simulation = VillageSimulation.create(seed=7)
+        simulation.player_position = (6, 5)
+        simulation.npc_states["npc.blacksmith.mira"].position = (6, 5)
+        simulation.perform_action(
+            action_type="attack",
+            target_entity_id="npc.blacksmith.mira",
+            item_entity_id="",
+            utterance="",
+        )
         state = simulation.serialize()
         npcs = cast(list[dict[str, object]], state["npcs"])
         mira = next(npc for npc in npcs if npc["npc_id"] == "npc.blacksmith.mira")
         self.assertTrue(mira["held_items"])
         self.assertIn("metal", cast(list[object], mira["wanted_item_tags"]))
         self.assertIn("Need:", cast(str, mira["item_focus"]))
+        status = cast(dict[str, object], mira["status"])
+        self.assertEqual(status["code"], "shaken")
+        self.assertFalse(cast(bool, status["is_default"]))
 
 
 if __name__ == "__main__":

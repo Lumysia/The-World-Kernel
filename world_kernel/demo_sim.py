@@ -43,6 +43,10 @@ def _new_condition_state_dict() -> dict[str, DemoNpcConditionState]:
     return {}
 
 
+def _new_status_state_dict() -> dict[str, DemoNpcStatusState]:
+    return {}
+
+
 @dataclass(frozen=True)
 class DemoEvent:
     event_id: str
@@ -114,6 +118,22 @@ class DemoNpcConditionState:
             "summary": self.summary,
             "needs_item_tags": list(self.needs_item_tags),
             "resolved": self.resolved,
+        }
+
+
+@dataclass
+class DemoNpcStatusState:
+    code: str = "default"
+    summary: str = "No unusual status."
+    is_default: bool = True
+    source_event_kind: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "code": self.code,
+            "summary": self.summary,
+            "is_default": self.is_default,
+            "source_event_kind": self.source_event_kind,
         }
 
 
@@ -443,6 +463,7 @@ class VillageSimulation:
     item_states: dict[str, DemoItemState] = field(default_factory=_new_item_state_dict)
     inventory_by_holder: dict[str, list[str]] = field(default_factory=_new_inventory_dict)
     npc_conditions: dict[str, DemoNpcConditionState] = field(default_factory=_new_condition_state_dict)
+    npc_statuses: dict[str, DemoNpcStatusState] = field(default_factory=_new_status_state_dict)
     _fired_event_keys: set[str] = field(default_factory=_new_str_set)
 
     @classmethod
@@ -484,6 +505,10 @@ class VillageSimulation:
                     summary="Ren is waiting on a useful report from the road before dusk.",
                     needs_item_tags=("report", "signal"),
                 ),
+            },
+            npc_statuses={
+                npc_id: DemoNpcStatusState()
+                for npc_id in npc_states
             },
         )
         simulation._sync_npcs_to_current_targets()
@@ -601,6 +626,9 @@ class VillageSimulation:
             return None
         return condition.to_dict()
 
+    def describe_npc_status(self, npc_id: str) -> dict[str, object]:
+        return self.npc_statuses.get(npc_id, DemoNpcStatusState()).to_dict()
+
     def npc_item_focus_text(self, npc_id: str) -> str:
         npc_state = self.npc_states[npc_id]
         held_items = self.describe_holder_inventory(npc_id)
@@ -619,6 +647,12 @@ class VillageSimulation:
         if condition is not None and not condition.resolved:
             return f"{held_detail}{wanted_detail} Need: {condition.summary}"
         return held_detail + wanted_detail
+
+    def npc_status_text(self, npc_id: str) -> str:
+        status = self.describe_npc_status(npc_id)
+        if bool(status["is_default"]):
+            return "Status: normal."
+        return f"Status: {status['code']}. {status['summary']}"
 
     def all_visible_items(self) -> list[dict[str, object]]:
         items: list[dict[str, object]] = []
@@ -690,6 +724,7 @@ class VillageSimulation:
                 "preference_tags": list(state.definition.liked_item_tags),
                 "item_focus": self.npc_item_focus_text(state.definition.npc_id),
                 "condition": self.describe_npc_condition(state.definition.npc_id),
+                "status": self.describe_npc_status(state.definition.npc_id),
             }
             for state in sorted(
                 self.npc_states.values(), key=lambda item: item.definition.npc_id
@@ -811,9 +846,15 @@ class VillageSimulation:
                 if condition is not None and not bool(condition["resolved"])
                 else ""
             )
+            status = self.describe_npc_status(target_entity_id)
+            status_detail = (
+                f" Current status: {status['code']} — {status['summary']}"
+                if not bool(status["is_default"])
+                else ""
+            )
             narration = (
                 f"You inspect {npc_state.definition.name}: {npc_state.definition.role_summary} "
-                f"{npc_state.definition.preference_summary}{held_detail}{wanted_detail}{condition_detail}"
+                f"{npc_state.definition.preference_summary}{held_detail}{wanted_detail}{condition_detail}{status_detail}"
             )
             return DemoActionResult(ok=True, narration=narration, addressed_npc_id=target_entity_id)
         if target_entity_id == self.current_scene_id():
@@ -881,12 +922,20 @@ class VillageSimulation:
             npc.definition.npc_id for npc in self.npc_near_player()
         }:
             raise ValueError("npc is not close enough to interact")
+        self.npc_statuses[target_entity_id] = DemoNpcStatusState(
+            code="shaken",
+            summary=(
+                f"{npc_state.definition.name} is visibly shaken after the attack and keeps a wary distance."
+            ),
+            is_default=False,
+            source_event_kind="attack",
+        )
         summary = (
-            f"The player lashes out at {npc_state.definition.name}; the village recoils and the situation immediately escalates."
+            f"The player lashes out at {npc_state.definition.name}; {npc_state.definition.name} is left shaken and the village recoils as the situation immediately escalates."
         )
         event = self.inject_manual_event(
             summary,
-            keywords=("attack", "warning", "conflict"),
+            keywords=("attack", "shaken", "warning", "conflict"),
             observed_npc_ids=(target_entity_id,),
             related_entity_ids=(target_entity_id, self.current_scene_id()),
             event_kind="observation",

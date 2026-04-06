@@ -71,6 +71,11 @@ def build_interaction_payload(
         world_facts.append(
             f"{simulation.npc_states[npc_id].definition.name}'s current item-related condition: {npc_condition['summary']}"
         )
+    npc_status = simulation.describe_npc_status(npc_id)
+    if not bool(npc_status["is_default"]):
+        world_facts.append(
+            f"{simulation.npc_states[npc_id].definition.name}'s current status is {npc_status['code']}: {npc_status['summary']}"
+        )
     if resolved_action_type in {ACTION_TYPE_INSPECT, ACTION_TYPE_USE}:
         world_facts.append(
             "Items and world-state consequences remain authoritative in the simulation layer."
@@ -109,6 +114,7 @@ def build_interaction_payload(
                 "state_tags": [
                     state.definition.role,
                     phase,
+                    str(simulation.describe_npc_status(state.definition.npc_id)["code"]),
                     "near_player"
                     if simulation.distance(state.position, simulation.player_position) <= 1
                     else "distant",
@@ -120,6 +126,7 @@ def build_interaction_payload(
                     f"{state.definition.name} is currently at tile {state.position}.",
                     f"{state.definition.name} is heading toward tile {target}.",
                     state.definition.preference_summary,
+                    simulation.npc_status_text(state.definition.npc_id),
                     simulation.npc_item_focus_text(state.definition.npc_id),
                 ],
             }

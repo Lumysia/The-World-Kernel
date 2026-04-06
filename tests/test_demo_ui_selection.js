@@ -70,7 +70,26 @@ const elements = {
 const context = {
   console,
   setInterval() {},
-  fetch: async () => ({ json: async () => ({}) }),
+  fetch: async () => ({
+    json: async () => ({
+      state: {
+        clock: 'Day 1 07:00',
+        phase: 'dawn',
+        player: { position: { x: 6, y: 5 }, scene_title: 'Village Plaza', scene_id: 'scene.plaza' },
+        map: { width: 1, height: 1, tiles: [['plaza']] },
+        npcs: [],
+        world_items: [],
+        player_inventory: [],
+        nearby_item_ids: [],
+        nearby_npc_ids: [],
+        recent_events: []
+      },
+      kernel_world_state: null,
+      dialogue: [],
+      last_kernel_response: null,
+      kernel_events: [],
+    }),
+  }),
   document: {
     getElementById(id) {
       return elements[id];
@@ -105,6 +124,7 @@ currentState = {
         wanted_item_tags: ['repair'],
         item_focus: 'focus',
         condition: null,
+        status: { code: 'shaken', summary: 'Mira is visibly shaken after the attack.', is_default: false },
       }
     ],
     world_items: [],
@@ -125,10 +145,12 @@ selectedTargetEntityId = 'player';
 context.render();
 assert.equal(elements.targetSelect.value, 'player');
 assert.match(elements.inventorySelection.innerHTML, /Selected item: Bread Ration/);
+assert.match(elements.npcDetail.innerHTML, /Status: shaken/);
 
 vm.runInContext(`selectedTargetEntityId = 'npc.blacksmith.mira';`, context);
 context.render();
 assert.equal(elements.targetSelect.value, 'npc.blacksmith.mira');
 assert.match(elements.npcSelection.innerHTML, /Selected NPC: Mira/);
+assert.match(elements.npcSelection.innerHTML, /Status: shaken/);
 
 console.log('ok');

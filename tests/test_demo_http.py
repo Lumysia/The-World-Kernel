@@ -166,6 +166,26 @@ class DemoHttpTestCase(unittest.TestCase):
             )
             self.assertTrue(cast(JsonDict, mira_after_use["condition"])["resolved"])
 
+            status, attacked = _request(
+                app,
+                "POST",
+                "/api/demo/interact",
+                {
+                    "action_type": "attack",
+                    "target_entity_id": "npc.blacksmith.mira",
+                    "utterance": "",
+                },
+            )
+            self.assertEqual(status, 200)
+            attacked_npcs = cast(list[JsonDict], attacked["state"]["npcs"])
+            mira_after_attack = next(
+                npc for npc in attacked_npcs if npc["npc_id"] == "npc.blacksmith.mira"
+            )
+            self.assertEqual(cast(JsonDict, mira_after_attack["status"])["code"], "shaken")
+            self.assertFalse(cast(JsonDict, mira_after_attack["status"])["is_default"])
+            recent_events = cast(list[JsonDict], attacked["state"]["recent_events"])
+            self.assertTrue(any("left shaken" in str(event["summary"]) for event in recent_events))
+
     def test_manual_event_ingests_into_kernel_world_state(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
