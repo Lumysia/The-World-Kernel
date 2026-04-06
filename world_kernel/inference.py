@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from importlib import import_module
 import json
 import os
+import re
 from typing import Any
 from typing import Callable
 from typing import Mapping
@@ -161,6 +162,10 @@ class LiteLLMInference:
                 setattr(litellm_module, "set_verbose", False)
             except Exception:
                 pass
+            try:
+                setattr(litellm_module, "drop_params", True)
+            except Exception:
+                pass
             completion_fn = cast(
                 Callable[..., Any], getattr(litellm_module, "completion")
             )
@@ -190,7 +195,9 @@ class LiteLLMInference:
         try:
             response = self._completion_fn(
                 model=self.model,
-                temperature=0,
+                temperature=0.3,
+                max_tokens=400,
+                thinking={"type": "disabled"},
                 messages=_build_litellm_messages(
                     request=request,
                     profile=profile,
@@ -250,7 +257,9 @@ class PrimaryFallbackInference:
                 memory_summaries=memory_summaries,
                 chronicle_summaries=chronicle_summaries,
             )
-        except Exception:
+        except Exception as _e:
+            import sys
+            print(f"[LiteLLM fallback] {type(_e).__name__}: {_e}", file=sys.stderr)
             return self.fallback.generate(
                 request=request,
                 profile=profile,
@@ -347,6 +356,7 @@ def _extract_litellm_content(response: Any) -> str:
                 joined_parts.append(str(getattr(item, "text", "")))
         content = "".join(joined_parts)
     normalized_content = str(content).strip()
+    normalized_content = re.sub(r"<think>[\s\S]*?</think>", "", normalized_content).strip()
     if not normalized_content:
         raise LiteLLMInferenceError("LiteLLM returned empty content")
     return normalized_content

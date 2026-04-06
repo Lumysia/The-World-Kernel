@@ -6,6 +6,11 @@ This directory contains example payloads for manually testing the current backen
 
 ```sh
 set -a && source ./.env && set +a && uv run python main.py --input examples/02_interaction_request_service.json
+# Demo
+set -a; source .env; set +a; uv run the-world-kernel-demo
+# PowerShell
+Get-Content .env | Where-Object { $_ -match '^[^#].+=.+' } | ForEach-Object { $k,$v = $_ -split '=',2; [System.Environment]::SetEnvironmentVariable($k.Trim(), $v.Trim()) }; uv run the-world-kernel-demo
+
 ```
 
 > Environment Varibles Example
