@@ -43,7 +43,9 @@ def build_interaction_payload(
 ) -> dict[str, object]:
     phase = simulation.phase
     serialized = simulation.serialize()
-    player_inventory_names = _coerce_inventory_names(serialized.get("player_inventory", []))
+    player_inventory_names = _coerce_inventory_names(
+        serialized.get("player_inventory", [])
+    )
     resolved_target_entity_id = target_entity_id or npc_id
     resolved_action_type = action_type
     if resolved_action_type == ACTION_TYPE_DIALOGUE and utterance.strip().endswith("?"):
@@ -92,9 +94,7 @@ def build_interaction_payload(
             "facts": [
                 f"The player is standing at {simulation.player_position}.",
                 (
-                    "The player is carrying: "
-                    + ", ".join(player_inventory_names)
-                    + "."
+                    "The player is carrying: " + ", ".join(player_inventory_names) + "."
                     if player_inventory_names
                     else "The player is not carrying any items."
                 ),
@@ -114,9 +114,12 @@ def build_interaction_payload(
                 "state_tags": [
                     state.definition.role,
                     phase,
-                    str(simulation.describe_npc_status(state.definition.npc_id)["code"]),
+                    str(
+                        simulation.describe_npc_status(state.definition.npc_id)["code"]
+                    ),
                     "near_player"
-                    if simulation.distance(state.position, simulation.player_position) <= 1
+                    if simulation.distance(state.position, simulation.player_position)
+                    <= 1
                     else "distant",
                 ]
                 + list(state.definition.traits),
@@ -162,7 +165,9 @@ def build_interaction_payload(
                 "The plaza connects the gate road, forge, and southern field.",
                 "Villagers follow simple daily routines between homes and workplaces.",
             ],
-            "related_entity_ids": [state.definition.npc_id for state in simulation.npc_states.values()],
+            "related_entity_ids": [
+                state.definition.npc_id for state in simulation.npc_states.values()
+            ],
         }
     )
 

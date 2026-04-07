@@ -82,9 +82,7 @@ class DemoIntegrationTestCase(unittest.TestCase):
             self.assertEqual(item_interaction["last_kernel_response"]["status"], "ok")
             item_npcs = cast(list[JsonDict], item_interaction["state"]["npcs"])
             mira = next(
-                npc
-                for npc in item_npcs
-                if npc["npc_id"] == "npc.blacksmith.mira"
+                npc for npc in item_npcs if npc["npc_id"] == "npc.blacksmith.mira"
             )
             self.assertTrue(
                 any(
@@ -106,9 +104,7 @@ class DemoIntegrationTestCase(unittest.TestCase):
             )
             used_npcs = cast(list[JsonDict], used_interaction["state"]["npcs"])
             mira_after_use = next(
-                npc
-                for npc in used_npcs
-                if npc["npc_id"] == "npc.blacksmith.mira"
+                npc for npc in used_npcs if npc["npc_id"] == "npc.blacksmith.mira"
             )
             self.assertTrue(cast(JsonDict, mira_after_use["condition"])["resolved"])
 
@@ -129,7 +125,8 @@ class DemoIntegrationTestCase(unittest.TestCase):
             traces = store.load_traces()
             self.assertTrue(traces)
             self.assertEqual(
-                traces[-1].request_id, item_interaction["last_kernel_response"]["request_id"]
+                traces[-1].request_id,
+                item_interaction["last_kernel_response"]["request_id"],
             )
 
             world_state = store.load_world_state()

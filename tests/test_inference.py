@@ -231,7 +231,7 @@ class InferenceTestCase(unittest.TestCase):
                 "choices": [
                     {
                         "message": {
-                            "content": "```json\n{\"utterance\": \"Mira says the forge is busy but manageable.\", \"reaction_intent\": \"answer\", \"consistency_notes\": [\"Response reflects Mira's current forge workload\"]}\n```"
+                            "content": '```json\n{"utterance": "Mira says the forge is busy but manageable.", "reaction_intent": "answer", "consistency_notes": ["Response reflects Mira\'s current forge workload"]}\n```'
                         }
                     }
                 ]

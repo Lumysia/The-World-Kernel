@@ -40,7 +40,10 @@ def _request(
     )
     result = cast(list[bytes], result)
     raw = b"".join(result)
-    if any(name == "Content-Type" and value.startswith("text/html") for name, value in headers):
+    if any(
+        name == "Content-Type" and value.startswith("text/html")
+        for name, value in headers
+    ):
         return int((status_line or "500").split()[0]), {"html": raw.decode("utf-8")}
     return int((status_line or "500").split()[0]), json.loads(raw.decode("utf-8"))
 
@@ -62,7 +65,9 @@ class DemoHttpTestCase(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             app = create_demo_app(data_path=Path(temp_dir), seed=7, environment={})
             _request(app, "GET", "/api/demo/bootstrap?seed=7")
-            status, moved = _request(app, "POST", "/api/demo/move", {"direction": "right"})
+            status, moved = _request(
+                app, "POST", "/api/demo/move", {"direction": "right"}
+            )
             self.assertEqual(status, 200)
             self.assertTrue(moved["moved"])
 
@@ -94,9 +99,7 @@ class DemoHttpTestCase(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("npc.blacksmith.mira", state["state"]["nearby_npc_ids"])
             npcs = cast(list[JsonDict], state["state"]["npcs"])
-            mira = next(
-                npc for npc in npcs if npc["npc_id"] == "npc.blacksmith.mira"
-            )
+            mira = next(npc for npc in npcs if npc["npc_id"] == "npc.blacksmith.mira")
             self.assertTrue(mira["held_items"])
             self.assertIn("repair", cast(list[object], mira["wanted_item_tags"]))
 
@@ -114,7 +117,10 @@ class DemoHttpTestCase(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertNotIn(
                 "item.ore.sample",
-                [item["item_id"] for item in cast(list[JsonDict], given["state"]["player_inventory"])],
+                [
+                    item["item_id"]
+                    for item in cast(list[JsonDict], given["state"]["player_inventory"])
+                ],
             )
             given_npcs = cast(list[JsonDict], given["state"]["npcs"])
             mira_after_give = next(
@@ -141,7 +147,10 @@ class DemoHttpTestCase(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertNotIn(
                 "item.bread.ration",
-                [item["item_id"] for item in cast(list[JsonDict], used["state"]["player_inventory"])],
+                [
+                    item["item_id"]
+                    for item in cast(list[JsonDict], used["state"]["player_inventory"])
+                ],
             )
 
             status, used = _request(
@@ -158,7 +167,10 @@ class DemoHttpTestCase(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertNotIn(
                 "item.salve.small",
-                [item["item_id"] for item in cast(list[JsonDict], used["state"]["player_inventory"])],
+                [
+                    item["item_id"]
+                    for item in cast(list[JsonDict], used["state"]["player_inventory"])
+                ],
             )
             used_npcs = cast(list[JsonDict], used["state"]["npcs"])
             mira_after_use = next(
@@ -181,10 +193,14 @@ class DemoHttpTestCase(unittest.TestCase):
             mira_after_attack = next(
                 npc for npc in attacked_npcs if npc["npc_id"] == "npc.blacksmith.mira"
             )
-            self.assertEqual(cast(JsonDict, mira_after_attack["status"])["code"], "shaken")
+            self.assertEqual(
+                cast(JsonDict, mira_after_attack["status"])["code"], "shaken"
+            )
             self.assertFalse(cast(JsonDict, mira_after_attack["status"])["is_default"])
             recent_events = cast(list[JsonDict], attacked["state"]["recent_events"])
-            self.assertTrue(any("left shaken" in str(event["summary"]) for event in recent_events))
+            self.assertTrue(
+                any("left shaken" in str(event["summary"]) for event in recent_events)
+            )
 
     def test_pcg_extract_and_generate(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -203,7 +219,12 @@ class DemoHttpTestCase(unittest.TestCase):
                 app,
                 "POST",
                 "/api/demo/pcg/generate",
-                {"narrative": "Ruins in the marsh near a forest.", "width": 12, "height": 8, "seed": 42},
+                {
+                    "narrative": "Ruins in the marsh near a forest.",
+                    "width": 12,
+                    "height": 8,
+                    "seed": 42,
+                },
             )
             self.assertEqual(status, 200)
             self.assertEqual(tilemap["width"], 12)

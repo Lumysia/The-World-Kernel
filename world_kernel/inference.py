@@ -259,6 +259,7 @@ class PrimaryFallbackInference:
             )
         except Exception as _e:
             import sys
+
             print(f"[LiteLLM fallback] {type(_e).__name__}: {_e}", file=sys.stderr)
             return self.fallback.generate(
                 request=request,
@@ -361,7 +362,9 @@ def _extract_litellm_content(response: Any) -> str:
                 joined_parts.append(str(getattr(item, "text", "")))
         content = "".join(joined_parts)
     normalized_content = str(content).strip()
-    normalized_content = re.sub(r"<think>[\s\S]*?</think>", "", normalized_content).strip()
+    normalized_content = re.sub(
+        r"<think>[\s\S]*?</think>", "", normalized_content
+    ).strip()
     if not normalized_content:
         raise LiteLLMInferenceError("LiteLLM returned empty content")
     return normalized_content

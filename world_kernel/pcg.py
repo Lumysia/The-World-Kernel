@@ -23,79 +23,175 @@ from typing import Sequence
 # Stage 1: O-R-O triple extraction (deterministic keyword-based parser)
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class OROTriple:
     """Object-Relation-Object spatial predicate."""
+
     subject: str
     relation: str
     object_: str
 
     def to_dict(self) -> dict[str, str]:
-        return {"subject": self.subject, "relation": self.relation, "object": self.object_}
+        return {
+            "subject": self.subject,
+            "relation": self.relation,
+            "object": self.object_,
+        }
 
 
 # Recognized spatial relations
 SPATIAL_RELATIONS = {
-    "in", "near", "beside", "around", "within",
-    "north_of", "south_of", "east_of", "west_of",
-    "above", "below", "between", "along", "at",
-    "surrounded_by", "adjacent_to", "center_of",
-    "edge_of", "overlooking",
+    "in",
+    "near",
+    "beside",
+    "around",
+    "within",
+    "north_of",
+    "south_of",
+    "east_of",
+    "west_of",
+    "above",
+    "below",
+    "between",
+    "along",
+    "at",
+    "surrounded_by",
+    "adjacent_to",
+    "center_of",
+    "edge_of",
+    "overlooking",
 }
 
 # Object keywords → canonical object names
 OBJECT_VOCABULARY: dict[str, str] = {
     # terrain
-    "ruins": "ruins", "ruin": "ruins",
-    "marsh": "marsh", "swamp": "marsh", "bog": "marsh", "wetland": "marsh",
-    "forest": "forest", "woods": "forest", "grove": "forest", "trees": "forest",
-    "river": "river", "stream": "river", "creek": "river",
-    "lake": "lake", "pond": "lake",
-    "mountain": "mountain", "hill": "mountain", "peak": "mountain", "ridge": "mountain",
-    "desert": "desert", "dunes": "desert", "wasteland": "desert",
-    "plains": "plains", "meadow": "plains", "grassland": "plains", "field": "plains",
-    "village": "village", "town": "village", "settlement": "village", "hamlet": "village",
-    "castle": "castle", "fortress": "castle", "citadel": "castle", "keep": "castle",
-    "temple": "temple", "shrine": "temple", "chapel": "temple", "sanctuary": "temple",
-    "cave": "cave", "cavern": "cave", "grotto": "cave",
-    "road": "road", "path": "road", "trail": "road",
-    "bridge": "bridge", "crossing": "bridge",
-    "tower": "tower", "watchtower": "tower", "spire": "tower",
-    "mine": "mine", "quarry": "mine",
-    "garden": "garden", "orchard": "garden",
-    "plaza": "plaza", "square": "plaza", "courtyard": "plaza",
-    "gate": "gate", "wall": "gate", "rampart": "gate",
-    "port": "port", "dock": "port", "harbor": "port", "wharf": "port",
-    "cliff": "cliff", "bluff": "cliff", "escarpment": "cliff",
-    "volcano": "volcano", "crater": "volcano",
+    "ruins": "ruins",
+    "ruin": "ruins",
+    "marsh": "marsh",
+    "swamp": "marsh",
+    "bog": "marsh",
+    "wetland": "marsh",
+    "forest": "forest",
+    "woods": "forest",
+    "grove": "forest",
+    "trees": "forest",
+    "river": "river",
+    "stream": "river",
+    "creek": "river",
+    "lake": "lake",
+    "pond": "lake",
+    "mountain": "mountain",
+    "hill": "mountain",
+    "peak": "mountain",
+    "ridge": "mountain",
+    "desert": "desert",
+    "dunes": "desert",
+    "wasteland": "desert",
+    "plains": "plains",
+    "meadow": "plains",
+    "grassland": "plains",
+    "field": "plains",
+    "village": "village",
+    "town": "village",
+    "settlement": "village",
+    "hamlet": "village",
+    "castle": "castle",
+    "fortress": "castle",
+    "citadel": "castle",
+    "keep": "castle",
+    "temple": "temple",
+    "shrine": "temple",
+    "chapel": "temple",
+    "sanctuary": "temple",
+    "cave": "cave",
+    "cavern": "cave",
+    "grotto": "cave",
+    "road": "road",
+    "path": "road",
+    "trail": "road",
+    "bridge": "bridge",
+    "crossing": "bridge",
+    "tower": "tower",
+    "watchtower": "tower",
+    "spire": "tower",
+    "mine": "mine",
+    "quarry": "mine",
+    "garden": "garden",
+    "orchard": "garden",
+    "plaza": "plaza",
+    "square": "plaza",
+    "courtyard": "plaza",
+    "gate": "gate",
+    "wall": "gate",
+    "rampart": "gate",
+    "port": "port",
+    "dock": "port",
+    "harbor": "port",
+    "wharf": "port",
+    "cliff": "cliff",
+    "bluff": "cliff",
+    "escarpment": "cliff",
+    "volcano": "volcano",
+    "crater": "volcano",
     "oasis": "oasis",
-    "graveyard": "graveyard", "cemetery": "graveyard", "tomb": "graveyard",
-    "camp": "camp", "encampment": "camp",
-    "forge": "forge", "smithy": "forge",
-    "tavern": "tavern", "inn": "tavern",
-    "market": "market", "bazaar": "market",
-    "farm": "farm", "farmland": "farm",
+    "graveyard": "graveyard",
+    "cemetery": "graveyard",
+    "tomb": "graveyard",
+    "camp": "camp",
+    "encampment": "camp",
+    "forge": "forge",
+    "smithy": "forge",
+    "tavern": "tavern",
+    "inn": "tavern",
+    "market": "market",
+    "bazaar": "market",
+    "farm": "farm",
+    "farmland": "farm",
 }
 
 # Relation keywords → canonical relation
 RELATION_VOCABULARY: dict[str, str] = {
-    "in": "in", "within": "in", "inside": "in", "amidst": "in",
-    "near": "near", "beside": "near", "next to": "near", "close to": "near",
-    "by": "near", "alongside": "near",
-    "around": "around", "surrounding": "around", "encircling": "around",
-    "surrounded by": "surrounded_by", "surrounded": "surrounded_by",
-    "north of": "north_of", "north": "north_of",
-    "south of": "south_of", "south": "south_of",
-    "east of": "east_of", "east": "east_of",
-    "west of": "west_of", "west": "west_of",
+    "in": "in",
+    "within": "in",
+    "inside": "in",
+    "amidst": "in",
+    "near": "near",
+    "beside": "near",
+    "next to": "near",
+    "close to": "near",
+    "by": "near",
+    "alongside": "near",
+    "around": "around",
+    "surrounding": "around",
+    "encircling": "around",
+    "surrounded by": "surrounded_by",
+    "surrounded": "surrounded_by",
+    "north of": "north_of",
+    "north": "north_of",
+    "south of": "south_of",
+    "south": "south_of",
+    "east of": "east_of",
+    "east": "east_of",
+    "west of": "west_of",
+    "west": "west_of",
     "between": "between",
     "along": "along",
-    "at": "at", "on": "at",
-    "overlooking": "overlooking", "above": "overlooking",
-    "below": "below", "beneath": "below", "under": "below",
-    "center of": "center_of", "middle of": "center_of", "heart of": "center_of",
-    "edge of": "edge_of", "border of": "edge_of", "outskirts of": "edge_of",
-    "adjacent to": "adjacent_to", "adjacent": "adjacent_to",
+    "at": "at",
+    "on": "at",
+    "overlooking": "overlooking",
+    "above": "overlooking",
+    "below": "below",
+    "beneath": "below",
+    "under": "below",
+    "center of": "center_of",
+    "middle of": "center_of",
+    "heart of": "center_of",
+    "edge of": "edge_of",
+    "border of": "edge_of",
+    "outskirts of": "edge_of",
+    "adjacent to": "adjacent_to",
+    "adjacent": "adjacent_to",
 }
 
 
@@ -121,7 +217,7 @@ def extract_triples(text: str) -> list[OROTriple]:
     for idx in range(len(found_objects) - 1):
         pos_a, obj_a = found_objects[idx]
         pos_b, obj_b = found_objects[idx + 1]
-        between_words = " ".join(words[pos_a + 1: pos_b])
+        between_words = " ".join(words[pos_a + 1 : pos_b])
 
         relation = _match_relation(between_words)
         if relation is not None:
@@ -153,9 +249,11 @@ def _match_relation(text: str) -> str | None:
 # Stage 2: Triple-to-parameter mapping
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class BiomeParameters:
     """Tilemap generation parameters derived from narrative triples."""
+
     primary_biome: str
     secondary_biomes: tuple[str, ...]
     feature_placements: tuple[FeaturePlacement, ...]
@@ -177,6 +275,7 @@ class BiomeParameters:
 @dataclass(frozen=True)
 class FeaturePlacement:
     """A positioned feature constraint from an O-R-O triple."""
+
     feature: str
     zone: str  # center, north, south, east, west, edge, scattered
     anchor_feature: str  # what it's relative to
@@ -278,7 +377,9 @@ def triples_to_parameters(
         object_counts[triple.object_] = object_counts.get(triple.object_, 0) + 1
 
     # Primary biome = most frequent object's tile type
-    sorted_objects = sorted(object_counts.items(), key=lambda item: item[1], reverse=True)
+    sorted_objects = sorted(
+        object_counts.items(), key=lambda item: item[1], reverse=True
+    )
     primary_obj = sorted_objects[0][0]
     primary_biome = OBJECT_TO_TILE.get(primary_obj, default_biome)
 
@@ -295,12 +396,14 @@ def triples_to_parameters(
         zone = RELATION_TO_ZONE.get(triple.relation, "scattered")
         feature_tile = OBJECT_TO_TILE.get(triple.subject, triple.subject)
         anchor_tile = OBJECT_TO_TILE.get(triple.object_, triple.object_)
-        placements.append(FeaturePlacement(
-            feature=feature_tile,
-            zone=zone,
-            anchor_feature=anchor_tile,
-            source_triple=triple,
-        ))
+        placements.append(
+            FeaturePlacement(
+                feature=feature_tile,
+                zone=zone,
+                anchor_feature=anchor_tile,
+                source_triple=triple,
+            )
+        )
 
     # Compute aggregate parameters
     water_level = 0.1
@@ -330,9 +433,11 @@ def triples_to_parameters(
 # Stage 3: Tilemap generation (Cellular Automata + value noise)
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class GeneratedTilemap:
     """A generated 2D tilemap with provenance metadata."""
+
     width: int
     height: int
     tiles: tuple[tuple[str, ...], ...]  # rows of tile types
@@ -375,7 +480,10 @@ def _smooth_noise(x: int, y: int, seed: int, scale: int = 4) -> float:
 
 
 def _zone_position(
-    zone: str, width: int, height: int, rng: Random,
+    zone: str,
+    width: int,
+    height: int,
+    rng: Random,
 ) -> tuple[int, int]:
     """Map a zone name to a tile position."""
     cx, cy = width // 2, height // 2
@@ -386,9 +494,15 @@ def _zone_position(
         case "north":
             return (cx + rng.randint(-2, 2), rng.randint(margin, height // 4))
         case "south":
-            return (cx + rng.randint(-2, 2), rng.randint(3 * height // 4, height - margin - 1))
+            return (
+                cx + rng.randint(-2, 2),
+                rng.randint(3 * height // 4, height - margin - 1),
+            )
         case "east":
-            return (rng.randint(3 * width // 4, width - margin - 1), cy + rng.randint(-2, 2))
+            return (
+                rng.randint(3 * width // 4, width - margin - 1),
+                cy + rng.randint(-2, 2),
+            )
         case "west":
             return (rng.randint(margin, width // 4), cy + rng.randint(-2, 2))
         case "edge":
@@ -414,7 +528,10 @@ def _zone_position(
                 max(margin, min(int(cy + r * math.sin(angle)), height - margin - 1)),
             )
         case _:  # scattered
-            return (rng.randint(margin, width - margin - 1), rng.randint(margin, height - margin - 1))
+            return (
+                rng.randint(margin, width - margin - 1),
+                rng.randint(margin, height - margin - 1),
+            )
 
 
 def _cellular_automata_step(
@@ -491,7 +608,9 @@ def generate_tilemap(
             fx, fy = _zone_position(placement.zone, width, height, rng)
 
         # Place a small cluster (1×1 to 3×3 depending on feature)
-        cluster_size = 1 if placement.feature in {"bridge", "gate", "tower"} else rng.randint(1, 2)
+        cluster_size = (
+            1 if placement.feature in {"bridge", "gate", "tower"} else rng.randint(1, 2)
+        )
         for dy in range(-cluster_size, cluster_size + 1):
             for dx in range(-cluster_size, cluster_size + 1):
                 px, py = fx + dx, fy + dy
@@ -533,6 +652,7 @@ def generate_tilemap(
 # ---------------------------------------------------------------------------
 # High-level pipeline
 # ---------------------------------------------------------------------------
+
 
 def narrative_to_tilemap(
     narrative: str,

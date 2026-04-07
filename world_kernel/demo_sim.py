@@ -152,8 +152,7 @@ class VillageDefinition:
 
     def to_tile_rows(self) -> list[list[str]]:
         return [
-            [self.tile_at(x, y) for x in range(self.width)]
-            for y in range(self.height)
+            [self.tile_at(x, y) for x in range(self.width)] for y in range(self.height)
         ]
 
 
@@ -461,9 +460,15 @@ class VillageSimulation:
     npc_states: dict[str, VillageNpcState] = field(default_factory=_new_npc_state_dict)
     event_log: list[DemoEvent] = field(default_factory=_new_demo_event_list)
     item_states: dict[str, DemoItemState] = field(default_factory=_new_item_state_dict)
-    inventory_by_holder: dict[str, list[str]] = field(default_factory=_new_inventory_dict)
-    npc_conditions: dict[str, DemoNpcConditionState] = field(default_factory=_new_condition_state_dict)
-    npc_statuses: dict[str, DemoNpcStatusState] = field(default_factory=_new_status_state_dict)
+    inventory_by_holder: dict[str, list[str]] = field(
+        default_factory=_new_inventory_dict
+    )
+    npc_conditions: dict[str, DemoNpcConditionState] = field(
+        default_factory=_new_condition_state_dict
+    )
+    npc_statuses: dict[str, DemoNpcStatusState] = field(
+        default_factory=_new_status_state_dict
+    )
     _fired_event_keys: set[str] = field(default_factory=_new_str_set)
 
     @classmethod
@@ -506,10 +511,7 @@ class VillageSimulation:
                     needs_item_tags=("report", "signal"),
                 ),
             },
-            npc_statuses={
-                npc_id: DemoNpcStatusState()
-                for npc_id in npc_states
-            },
+            npc_statuses={npc_id: DemoNpcStatusState() for npc_id in npc_states},
         )
         simulation._sync_npcs_to_current_targets()
         return simulation
@@ -529,8 +531,10 @@ class VillageSimulation:
     def timestamp(self) -> str:
         start = datetime(2026, 4, 1, tzinfo=timezone.utc)
         total_minutes = (self.day_index - 1) * 24 * 60 + self.minute_of_day
-        return (start + timedelta(minutes=total_minutes)).isoformat().replace(
-            "+00:00", "Z"
+        return (
+            (start + timedelta(minutes=total_minutes))
+            .isoformat()
+            .replace("+00:00", "Z")
         )
 
     @property
@@ -634,7 +638,9 @@ class VillageSimulation:
         held_items = self.describe_holder_inventory(npc_id)
         held_names = [str(item["display_name"]) for item in held_items]
         held_detail = (
-            f"Holding {', '.join(held_names)}. " if held_names else "Holding nothing notable. "
+            f"Holding {', '.join(held_names)}. "
+            if held_names
+            else "Holding nothing notable. "
         )
         wanted_detail = (
             "Currently interested in items tagged "
@@ -656,7 +662,9 @@ class VillageSimulation:
 
     def all_visible_items(self) -> list[dict[str, object]]:
         items: list[dict[str, object]] = []
-        for item in sorted(self.item_states.values(), key=lambda value: value.definition.item_id):
+        for item in sorted(
+            self.item_states.values(), key=lambda value: value.definition.item_id
+        ):
             if item.holder_id == "player" or item.position is not None:
                 items.append(item.to_dict())
         return items
@@ -680,11 +688,15 @@ class VillageSimulation:
                 player_line=utterance,
             )
         if action_type == "offer_item":
-            return self._perform_give(target_entity_id=target_entity_id, item_entity_id=item_entity_id)
+            return self._perform_give(
+                target_entity_id=target_entity_id, item_entity_id=item_entity_id
+            )
         if action_type == "inspect":
             return self._perform_inspect(target_entity_id=target_entity_id)
         if action_type == "use":
-            return self._perform_use(target_entity_id=target_entity_id, item_entity_id=item_entity_id)
+            return self._perform_use(
+                target_entity_id=target_entity_id, item_entity_id=item_entity_id
+            )
         if action_type == "attack":
             return self._perform_attack(target_entity_id=target_entity_id)
         raise ValueError("unsupported demo action")
@@ -700,7 +712,7 @@ class VillageSimulation:
         event_kind: str = "observation",
     ) -> DemoEvent:
         event = DemoEvent(
-            event_id=f"manual-day{self.day_index}-tick{self.tick_count}-{len(self.event_log)+1}",
+            event_id=f"manual-day{self.day_index}-tick{self.tick_count}-{len(self.event_log) + 1}",
             timestamp=self.timestamp,
             scene_id=scene_id or self.current_scene_id(),
             summary=summary,
@@ -714,7 +726,9 @@ class VillageSimulation:
 
     def serialize(self) -> dict[str, object]:
         nearby_ids = {npc.definition.npc_id for npc in self.npc_near_player()}
-        nearby_item_ids = {item.definition.item_id for item in self.nearby_world_items()}
+        nearby_item_ids = {
+            item.definition.item_id for item in self.nearby_world_items()
+        }
         npcs = [
             state.to_dict(self.phase, self.target_for_npc(state.definition.npc_id))
             | {
@@ -756,17 +770,23 @@ class VillageSimulation:
             "npcs": npcs,
             "nearby_npc_ids": [npc.definition.npc_id for npc in self.npc_near_player()],
             "world_items": [
-                item.to_dict() | {"near_player": item.definition.item_id in nearby_item_ids}
+                item.to_dict()
+                | {"near_player": item.definition.item_id in nearby_item_ids}
                 for item in sorted(
-                    self.item_states.values(), key=lambda value: value.definition.item_id
+                    self.item_states.values(),
+                    key=lambda value: value.definition.item_id,
                 )
                 if item.position is not None
             ],
-            "nearby_item_ids": [item.definition.item_id for item in self.nearby_world_items()],
+            "nearby_item_ids": [
+                item.definition.item_id for item in self.nearby_world_items()
+            ],
             "recent_events": [event.to_dict() for event in self.event_log[-6:]],
         }
 
-    def _perform_give(self, *, target_entity_id: str, item_entity_id: str) -> DemoActionResult:
+    def _perform_give(
+        self, *, target_entity_id: str, item_entity_id: str
+    ) -> DemoActionResult:
         npc_state = self.npc_states.get(target_entity_id)
         if npc_state is None or target_entity_id not in {
             npc.definition.npc_id for npc in self.npc_near_player()
@@ -775,9 +795,15 @@ class VillageSimulation:
         if item_entity_id not in self.inventory_by_holder.get("player", []):
             raise ValueError("player does not have that item")
         item = self.item_states[item_entity_id]
-        liked = bool(set(item.definition.tags) & set(npc_state.definition.liked_item_tags))
-        disliked = bool(set(item.definition.tags) & set(npc_state.definition.disliked_item_tags))
-        wanted = bool(set(item.definition.tags) & set(npc_state.definition.wanted_item_tags))
+        liked = bool(
+            set(item.definition.tags) & set(npc_state.definition.liked_item_tags)
+        )
+        disliked = bool(
+            set(item.definition.tags) & set(npc_state.definition.disliked_item_tags)
+        )
+        wanted = bool(
+            set(item.definition.tags) & set(npc_state.definition.wanted_item_tags)
+        )
         if disliked and not liked:
             return DemoActionResult(
                 ok=False,
@@ -824,14 +850,18 @@ class VillageSimulation:
             return DemoActionResult(ok=True, narration=narration)
         if target_entity_id in self.npc_states:
             npc_state = self.npc_states[target_entity_id]
-            if target_entity_id not in {npc.definition.npc_id for npc in self.npc_near_player()}:
+            if target_entity_id not in {
+                npc.definition.npc_id for npc in self.npc_near_player()
+            }:
                 raise ValueError("npc is not close enough to inspect")
             held_names = [
                 str(item["display_name"])
                 for item in self.describe_holder_inventory(target_entity_id)
             ]
             held_detail = (
-                f" Holding: {', '.join(held_names)}." if held_names else " Holding nothing obvious."
+                f" Holding: {', '.join(held_names)}."
+                if held_names
+                else " Holding nothing obvious."
             )
             wanted_detail = (
                 " Watching for items tagged: "
@@ -856,9 +886,13 @@ class VillageSimulation:
                 f"You inspect {npc_state.definition.name}: {npc_state.definition.role_summary} "
                 f"{npc_state.definition.preference_summary}{held_detail}{wanted_detail}{condition_detail}{status_detail}"
             )
-            return DemoActionResult(ok=True, narration=narration, addressed_npc_id=target_entity_id)
+            return DemoActionResult(
+                ok=True, narration=narration, addressed_npc_id=target_entity_id
+            )
         if target_entity_id == self.current_scene_id():
-            nearby_items = [item.definition.display_name for item in self.nearby_world_items()]
+            nearby_items = [
+                item.definition.display_name for item in self.nearby_world_items()
+            ]
             detail = (
                 f" Nearby items: {', '.join(nearby_items)}."
                 if nearby_items
@@ -872,12 +906,15 @@ class VillageSimulation:
         if item is None:
             raise ValueError("nothing to inspect")
         if item.holder_id != "player" and (
-            item.position is None or self.distance(self.player_position, item.position) > 1
+            item.position is None
+            or self.distance(self.player_position, item.position) > 1
         ):
             raise ValueError("item is not available to inspect")
         return DemoActionResult(ok=True, narration=item.definition.inspect_text)
 
-    def _perform_use(self, *, target_entity_id: str, item_entity_id: str) -> DemoActionResult:
+    def _perform_use(
+        self, *, target_entity_id: str, item_entity_id: str
+    ) -> DemoActionResult:
         if item_entity_id not in self.inventory_by_holder.get("player", []):
             raise ValueError("player does not have that item")
         item = self.item_states[item_entity_id]
@@ -904,14 +941,18 @@ class VillageSimulation:
         event = self.inject_manual_event(
             summary,
             keywords=("use", *item.definition.tags[:2]),
-            observed_npc_ids=(target_entity_id,) if target_entity_id in self.npc_states else (),
+            observed_npc_ids=(target_entity_id,)
+            if target_entity_id in self.npc_states
+            else (),
             related_entity_ids=(target_entity_id, item_entity_id),
             event_kind="observation",
         )
         return DemoActionResult(
             ok=True,
             narration=summary,
-            addressed_npc_id=target_entity_id if target_entity_id in self.npc_states else None,
+            addressed_npc_id=target_entity_id
+            if target_entity_id in self.npc_states
+            else None,
             player_line=f"I use {item.definition.display_name} on {target_label}.",
             event=event,
         )
@@ -930,9 +971,7 @@ class VillageSimulation:
             is_default=False,
             source_event_kind="attack",
         )
-        summary = (
-            f"The player lashes out at {npc_state.definition.name}; {npc_state.definition.name} is left shaken and the village recoils as the situation immediately escalates."
-        )
+        summary = f"The player lashes out at {npc_state.definition.name}; {npc_state.definition.name} is left shaken and the village recoils as the situation immediately escalates."
         event = self.inject_manual_event(
             summary,
             keywords=("attack", "shaken", "warning", "conflict"),
@@ -990,9 +1029,21 @@ class VillageSimulation:
         hour = self.minute_of_day // 60
         minute = self.minute_of_day % 60
         generated: list[DemoEvent] = []
-        for event_hour, event_minute, key, summary, scene_id, keywords, observed in event_specs:
+        for (
+            event_hour,
+            event_minute,
+            key,
+            summary,
+            scene_id,
+            keywords,
+            observed,
+        ) in event_specs:
             unique_key = f"day-{self.day_index}:{key}"
-            if hour != event_hour or minute != event_minute or unique_key in self._fired_event_keys:
+            if (
+                hour != event_hour
+                or minute != event_minute
+                or unique_key in self._fired_event_keys
+            ):
                 continue
             self._fired_event_keys.add(unique_key)
             event = DemoEvent(
@@ -1042,14 +1093,15 @@ class VillageSimulation:
         target_label: str,
     ) -> str:
         item = self.item_states[item_entity_id]
-        if target_entity_id == "npc.blacksmith.mira" and item_entity_id == "item.salve.small":
+        if (
+            target_entity_id == "npc.blacksmith.mira"
+            and item_entity_id == "item.salve.small"
+        ):
             condition = self.npc_conditions.get(target_entity_id)
             if condition is not None:
                 condition.resolved = True
                 condition.summary = "Mira's breathing is steady again after the salve clears the smoke sting."
-            return (
-                "The player applies the Smoke Salve to Mira. Her cough eases, and she returns to the forge with steadier focus."
-            )
+            return "The player applies the Smoke Salve to Mira. Her cough eases, and she returns to the forge with steadier focus."
         return item.definition.use_summary.format(target=target_label)
 
 

@@ -148,11 +148,11 @@ class DemoState:
 class DemoHttpApp:
     def __init__(self, state: DemoState) -> None:
         self._state = state
-        self._index_html = Path(__file__).with_name("demo_index.html").read_text(
-            encoding="utf-8"
+        self._index_html = (
+            Path(__file__).with_name("demo_index.html").read_text(encoding="utf-8")
         )
-        self._genesis_html = Path(__file__).with_name("demo_genesis.html").read_text(
-            encoding="utf-8"
+        self._genesis_html = (
+            Path(__file__).with_name("demo_genesis.html").read_text(encoding="utf-8")
         )
 
     def _collect_memory_state(self) -> dict[str, Any]:
@@ -248,10 +248,14 @@ class DemoHttpApp:
                 payload = _read_json_body(environ)
                 narrative = str(payload.get("narrative", ""))
                 triples = extract_triples(narrative)
-                return self._json(start_response, 200, {
-                    "narrative": narrative,
-                    "triples": [t.to_dict() for t in triples],
-                })
+                return self._json(
+                    start_response,
+                    200,
+                    {
+                        "narrative": narrative,
+                        "triples": [t.to_dict() for t in triples],
+                    },
+                )
             if method == "POST" and path == "/api/demo/pcg/generate":
                 payload = _read_json_body(environ)
                 narrative = str(payload.get("narrative", ""))
@@ -260,7 +264,10 @@ class DemoHttpApp:
                 seed = payload.get("seed")
                 seed_int = int(seed) if seed is not None else None
                 tilemap = narrative_to_tilemap(
-                    narrative, width=width, height=height, seed=seed_int,
+                    narrative,
+                    width=width,
+                    height=height,
+                    seed=seed_int,
                 )
                 return self._json(start_response, 200, tilemap.to_dict())
             if method == "GET" and path == "/api/demo/memory":
