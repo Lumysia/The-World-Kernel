@@ -213,3 +213,7 @@ Thumbs.db
 # Project-specific ignores
 .world_kernel/
 .world_kernel_demo/
+
+# AI tooling config (local only)
+.claude/
+.roo/
