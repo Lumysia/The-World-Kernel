@@ -172,13 +172,13 @@ class DemoHttpApp:
                 "state": None,
             }
             try:
-                retrieval = store.load_memory_retrieval(npc_id, limit=10)
-                npc_data["memories"] = [m.to_dict() for m in retrieval.records]
+                mem_retrieval = store.load_memory_retrieval(npc_id, limit=10)
+                npc_data["memories"] = [m.to_dict() for m in mem_retrieval.records]
             except Exception:
                 pass
             try:
-                retrieval = store.load_chronicle_retrieval(npc_id, limit=10)
-                npc_data["chronicles"] = [c.to_dict() for c in retrieval.records]
+                chr_retrieval = store.load_chronicle_retrieval(npc_id, limit=10)
+                npc_data["chronicles"] = [c.to_dict() for c in chr_retrieval.records]
             except Exception:
                 pass
             try:
@@ -261,8 +261,8 @@ class DemoHttpApp:
                 narrative = str(payload.get("narrative", ""))
                 width = int(payload.get("width", 20))
                 height = int(payload.get("height", 16))
-                seed = payload.get("seed")
-                seed_int = int(seed) if seed is not None else None
+                seed_raw = payload.get("seed")
+                seed_int = int(seed_raw) if seed_raw is not None else None
                 tilemap = narrative_to_tilemap(
                     narrative,
                     width=width,

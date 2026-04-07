@@ -36,7 +36,9 @@ class DomainTestCase(unittest.TestCase):
             request_id="req-1",
             timestamp="2026-04-01T19:15:00Z",
             scene_id="forge",
-            player_action=PlayerAction("dialogue", "Hello", "npc.1", ("greet",)),
+            player_action=PlayerAction(
+                "dialogue", "Hello", "npc.1", player_intent_tags=("greet",)
+            ),
             addressed_npc_id="npc.1",
             world_snapshot=WorldSnapshot(
                 "Forge", (WorldEntity("npc.1", "npc", "Mira"),), ("Fact",)
