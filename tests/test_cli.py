@@ -8,6 +8,7 @@ from unittest.mock import patch
 from world_kernel.cli import _dispatch_input_payload
 from world_kernel.cli import build_parser
 from world_kernel.cli import main
+from world_kernel.env import load_env_file
 
 
 class CliTestCase(unittest.TestCase):
@@ -85,9 +86,18 @@ class CliTestCase(unittest.TestCase):
                     "world_kernel.cli.handle_world_event"
                 ) as world_event_handler:
                     interaction_handler.return_value = {"status": "ok"}
-                    response = _dispatch_input_payload(payload, Path(temp_dir))
+                    environment = {"WORLD_KERNEL_INFERENCE_PROVIDER": "litellm"}
+                    response = _dispatch_input_payload(
+                        payload,
+                        Path(temp_dir),
+                        environment=environment,
+                    )
         self.assertEqual(response, {"status": "ok"})
-        interaction_handler.assert_called_once_with(payload, data_path=Path(temp_dir))
+        interaction_handler.assert_called_once_with(
+            payload,
+            data_path=Path(temp_dir),
+            environment=environment,
+        )
         world_event_handler.assert_not_called()
 
     def test_dispatch_uses_world_event_handler_for_world_event_payloads(self) -> None:
@@ -102,10 +112,30 @@ class CliTestCase(unittest.TestCase):
                     "world_kernel.cli.handle_world_event"
                 ) as world_event_handler:
                     world_event_handler.return_value = {"status": "ok"}
-                    response = _dispatch_input_payload(payload, Path(temp_dir))
+                    environment = {"WORLD_KERNEL_INFERENCE_PROVIDER": "litellm"}
+                    response = _dispatch_input_payload(
+                        payload,
+                        Path(temp_dir),
+                        environment=environment,
+                    )
         self.assertEqual(response, {"status": "ok"})
-        world_event_handler.assert_called_once_with(payload, data_path=Path(temp_dir))
+        world_event_handler.assert_called_once_with(
+            payload,
+            data_path=Path(temp_dir),
+            environment=environment,
+        )
         interaction_handler.assert_not_called()
+
+    def test_load_env_file_reads_dotenv_assignments(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env_path = Path(temp_dir) / ".env"
+            env_path.write_text(
+                "WORLD_KERNEL_PCG_PROVIDER=litellm\nWORLD_KERNEL_PCG_MODEL=gpt-4o-mini\n",
+                encoding="utf-8",
+            )
+            loaded = load_env_file(env_path, environment={})
+        self.assertEqual(loaded["WORLD_KERNEL_PCG_PROVIDER"], "litellm")
+        self.assertEqual(loaded["WORLD_KERNEL_PCG_MODEL"], "gpt-4o-mini")
 
 
 if __name__ == "__main__":

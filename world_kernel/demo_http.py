@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 from typing import Any
+from typing import cast
 from urllib.parse import parse_qs
 
 from wsgiref.simple_server import make_server
@@ -17,7 +19,7 @@ from world_kernel.demo_bridge import build_interaction_payload
 from world_kernel.demo_bridge import build_world_event_payload
 from world_kernel.demo_sim import DemoEvent
 from world_kernel.demo_sim import VillageSimulation
-from world_kernel.pcg import extract_triples
+from world_kernel.env import load_env_file
 from world_kernel.pcg import narrative_to_tilemap
 
 
@@ -25,10 +27,13 @@ from world_kernel.pcg import narrative_to_tilemap
 class DemoState:
     adapter: WorldKernelAdapter
     simulation: VillageSimulation
-    history_by_npc: dict[str, list[dict[str, str]]] = field(default_factory=dict)
-    dialogue: list[dict[str, str]] = field(default_factory=list)
+    environment: dict[str, str]
+    history_by_npc: dict[str, list[dict[str, str]]] = field(
+        default_factory=lambda: {}
+    )
+    dialogue: list[dict[str, str]] = field(default_factory=lambda: [])
     last_kernel_response: dict[str, Any] | None = None
-    last_kernel_events: list[dict[str, Any]] = field(default_factory=list)
+    last_kernel_events: list[dict[str, Any]] = field(default_factory=lambda: [])
 
     @classmethod
     def create(
@@ -38,9 +43,11 @@ class DemoState:
         data_path: Path | None = None,
         environment: dict[str, str] | None = None,
     ) -> DemoState:
+        resolved_environment = dict(os.environ) if environment is None else dict(environment)
         return cls(
-            adapter=create_adapter(data_path=data_path, environment=environment),
+            adapter=create_adapter(data_path=data_path, environment=resolved_environment),
             simulation=VillageSimulation.create(seed=seed),
+            environment=resolved_environment,
         )
 
     def reset(self, seed: int) -> None:
@@ -161,8 +168,7 @@ class DemoHttpApp:
         result: dict[str, Any] = {"npcs": {}, "world_state": None}
         try:
             world_state = store.load_world_state()
-            if world_state is not None:
-                result["world_state"] = world_state.to_dict()
+            result["world_state"] = world_state.to_dict()
         except Exception:
             pass
         for npc_id in self._state.simulation.npc_states:
@@ -183,8 +189,7 @@ class DemoHttpApp:
                 pass
             try:
                 npc_state = store.load_npc_state(npc_id)
-                if npc_state is not None:
-                    npc_data["state"] = npc_state.to_dict()
+                npc_data["state"] = npc_state.to_dict()
             except Exception:
                 pass
             result["npcs"][npc_id] = npc_data
@@ -247,13 +252,20 @@ class DemoHttpApp:
             if method == "POST" and path == "/api/demo/pcg/extract":
                 payload = _read_json_body(environ)
                 narrative = str(payload.get("narrative", ""))
-                triples = extract_triples(narrative)
+                tilemap = narrative_to_tilemap(
+                    narrative,
+                    width=1,
+                    height=1,
+                    environment=self._state.environment,
+                )
                 return self._json(
                     start_response,
                     200,
                     {
                         "narrative": narrative,
-                        "triples": [t.to_dict() for t in triples],
+                        "triples": [t.to_dict() for t in tilemap.triples],
+                        "extraction_mode": tilemap.extraction_mode,
+                        "extraction_fallback_used": tilemap.extraction_fallback_used,
                     },
                 )
             if method == "POST" and path == "/api/demo/pcg/generate":
@@ -268,6 +280,7 @@ class DemoHttpApp:
                     width=width,
                     height=height,
                     seed=seed_int,
+                    environment=self._state.environment,
                 )
                 return self._json(start_response, 200, tilemap.to_dict())
             if method == "GET" and path == "/api/demo/memory":
@@ -328,9 +341,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = build_parser().parse_args(argv)
-    app = create_demo_app(seed=arguments.seed, data_path=Path(arguments.data_dir))
+    environment = load_env_file()
+    app = create_demo_app(
+        seed=arguments.seed,
+        data_path=Path(arguments.data_dir),
+        environment=environment,
+    )
+    pcg_provider = environment.get("WORLD_KERNEL_PCG_PROVIDER") or environment.get(
+        "WORLD_KERNEL_INFERENCE_PROVIDER",
+        "deterministic",
+    )
+    pcg_model = environment.get("WORLD_KERNEL_PCG_MODEL") or environment.get(
+        "WORLD_KERNEL_INFERENCE_MODEL",
+        "",
+    )
     with make_server(arguments.host, arguments.port, app) as server:
         print(f"Serving village demo on http://{arguments.host}:{arguments.port}")
+        print(
+            "PCG extraction backend: "
+            f"{pcg_provider}{f' ({pcg_model})' if pcg_model else ''}"
+        )
         server.serve_forever()
     return 0
 
@@ -343,7 +373,7 @@ def _read_json_body(environ: dict[str, Any]) -> dict[str, Any]:
     payload = json.loads(raw.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("json body must be an object")
-    return payload
+    return dict(cast(dict[str, Any], payload))
 
 
 if __name__ == "__main__":

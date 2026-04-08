@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from world_kernel.env import load_env_file
 from world_kernel.api import handle_interaction
 from world_kernel.api import handle_world_event
 
@@ -34,8 +35,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     arguments = parser.parse_args(argv)
+    environment = load_env_file()
     payload = _read_json(Path(arguments.input))
-    response = _dispatch_input_payload(payload, data_path=Path(arguments.data_dir))
+    response = _dispatch_input_payload(
+        payload,
+        data_path=Path(arguments.data_dir),
+        environment=environment,
+    )
     print(json.dumps(response, indent=2))
     return 0
 
@@ -47,10 +53,11 @@ def _read_json(file_path: Path) -> dict[str, Any]:
 def _dispatch_input_payload(
     payload: dict[str, Any],
     data_path: Path,
+    environment: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     if _is_world_event_payload(payload):
-        return handle_world_event(payload, data_path=data_path)
-    return handle_interaction(payload, data_path=data_path)
+        return handle_world_event(payload, data_path=data_path, environment=environment)
+    return handle_interaction(payload, data_path=data_path, environment=environment)
 
 
 def _is_world_event_payload(payload: dict[str, Any]) -> bool:

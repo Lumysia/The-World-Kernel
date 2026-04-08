@@ -13,10 +13,19 @@ The pipeline has three stages:
 from __future__ import annotations
 
 import hashlib
+from importlib import import_module
+import json
 import math
+import os
+import sys
 from dataclasses import dataclass
 from random import Random
+from typing import Any
+from typing import Callable
+from typing import Mapping
 from typing import Sequence
+from typing import TypedDict
+from typing import cast
 
 
 # ---------------------------------------------------------------------------
@@ -38,6 +47,15 @@ class OROTriple:
             "relation": self.relation,
             "object": self.object_,
         }
+
+
+@dataclass(frozen=True)
+class TripleExtractionResult:
+    """Structured triple extraction output with provenance."""
+
+    triples: tuple[OROTriple, ...]
+    extraction_mode: str
+    fallback_used: bool = False
 
 
 # Recognized spatial relations
@@ -194,6 +212,61 @@ RELATION_VOCABULARY: dict[str, str] = {
     "adjacent": "adjacent_to",
 }
 
+PCG_EXTRACTION_MODE_DETERMINISTIC = "deterministic"
+PCG_EXTRACTION_MODE_LITELLM = "litellm"
+PCG_PROVIDER_DETERMINISTIC = "deterministic"
+PCG_PROVIDER_LITELLM = "litellm"
+ENV_PCG_PROVIDER = "WORLD_KERNEL_PCG_PROVIDER"
+ENV_PCG_MODEL = "WORLD_KERNEL_PCG_MODEL"
+ENV_PCG_DEBUG = "WORLD_KERNEL_PCG_DEBUG"
+ENV_INFERENCE_PROVIDER = "WORLD_KERNEL_INFERENCE_PROVIDER"
+ENV_INFERENCE_MODEL = "WORLD_KERNEL_INFERENCE_MODEL"
+
+
+@dataclass(frozen=True)
+class PCGExtractionConfig:
+    provider: str = PCG_PROVIDER_DETERMINISTIC
+    model: str = ""
+    debug: bool = False
+
+    @classmethod
+    def from_env(
+        cls, environment: Mapping[str, str] | None = None
+    ) -> PCGExtractionConfig:
+        source = os.environ if environment is None else environment
+        provider = source.get(
+            ENV_PCG_PROVIDER,
+            source.get(ENV_INFERENCE_PROVIDER, PCG_PROVIDER_DETERMINISTIC),
+        )
+        model = source.get(ENV_PCG_MODEL, source.get(ENV_INFERENCE_MODEL, ""))
+        debug_raw = source.get(ENV_PCG_DEBUG, "")
+        normalized_provider = provider.strip().lower()
+        if normalized_provider in {"", "stub", "local"}:
+            normalized_provider = PCG_PROVIDER_DETERMINISTIC
+        return cls(
+            provider=normalized_provider,
+            model=model.strip(),
+            debug=debug_raw.strip().lower() in {"1", "true", "yes", "on"},
+        )
+
+    @property
+    def litellm_enabled(self) -> bool:
+        return self.provider == PCG_PROVIDER_LITELLM and bool(self.model)
+
+
+class PCGExtractionConfigurationError(RuntimeError):
+    pass
+
+
+class PCGExtractionError(RuntimeError):
+    pass
+
+
+class LiteLLMTriplePayload(TypedDict):
+    subject: str
+    relation: str
+    object: str
+
 
 def extract_triples(text: str) -> list[OROTriple]:
     """Extract O-R-O triples from narrative text using keyword matching.
@@ -233,6 +306,163 @@ def extract_triples(text: str) -> list[OROTriple]:
             unique.append(triple)
 
     return unique
+
+
+class DeterministicTripleExtractor:
+    def extract(self, text: str) -> TripleExtractionResult:
+        return TripleExtractionResult(
+            triples=tuple(extract_triples(text)),
+            extraction_mode=PCG_EXTRACTION_MODE_DETERMINISTIC,
+            fallback_used=False,
+        )
+
+
+class LiteLLMTripleExtractor:
+    def __init__(
+        self,
+        model: str,
+        *,
+        debug: bool = False,
+        completion_fn: Callable[..., Any] | None = None,
+    ) -> None:
+        normalized_model = model.strip()
+        if not normalized_model:
+            raise PCGExtractionConfigurationError("PCG LiteLLM model must be configured")
+        if completion_fn is None:
+            try:
+                litellm_module = import_module("litellm")
+            except ImportError as error:
+                raise PCGExtractionConfigurationError("LiteLLM is not available") from error
+            try:
+                setattr(litellm_module, "suppress_debug_info", True)
+            except Exception:
+                pass
+            try:
+                setattr(litellm_module, "set_verbose", False)
+            except Exception:
+                pass
+            try:
+                setattr(litellm_module, "drop_params", True)
+            except Exception:
+                pass
+            completion_fn = cast(Callable[..., Any], getattr(litellm_module, "completion"))
+        self.model = normalized_model
+        self.debug = debug
+        self._completion_fn = completion_fn
+
+    def extract(self, text: str) -> TripleExtractionResult:
+        try:
+            response = self._completion_fn(
+                model=self.model,
+                temperature=0,
+                max_tokens=300,
+                thinking={"type": "disabled"},
+                messages=_build_litellm_messages(text),
+            )
+            content = _extract_litellm_content(response)
+            _pcg_debug_log(
+                self.debug,
+                "litellm raw content",
+                {
+                    "model": self.model,
+                    "content_preview": _truncate_debug_text(content),
+                },
+            )
+            triples = _parse_litellm_triples(content)
+            _pcg_debug_log(
+                self.debug,
+                "litellm parsed triples",
+                {
+                    "count": len(triples),
+                    "triples": [triple.to_dict() for triple in triples],
+                },
+            )
+        except PCGExtractionError as error:
+            _pcg_debug_log(
+                self.debug,
+                "litellm extraction error",
+                {
+                    "model": self.model,
+                    "error_type": type(error).__name__,
+                    "error": str(error),
+                    "narrative_preview": _truncate_debug_text(text),
+                },
+            )
+            raise
+        except Exception as error:
+            _pcg_debug_log(
+                self.debug,
+                "litellm unexpected error",
+                {
+                    "model": self.model,
+                    "error_type": type(error).__name__,
+                    "error": str(error),
+                },
+            )
+            raise PCGExtractionError(str(error)) from error
+        return TripleExtractionResult(
+            triples=tuple(triples),
+            extraction_mode=PCG_EXTRACTION_MODE_LITELLM,
+            fallback_used=False,
+        )
+
+
+class PrimaryFallbackTripleExtractor:
+    def __init__(
+        self,
+        primary: LiteLLMTripleExtractor,
+        fallback: DeterministicTripleExtractor | None = None,
+    ) -> None:
+        self.primary = primary
+        self.fallback = DeterministicTripleExtractor() if fallback is None else fallback
+
+    def extract(self, text: str) -> TripleExtractionResult:
+        try:
+            return self.primary.extract(text)
+        except Exception as error:
+            print(
+                f"[PCG LiteLLM fallback] {type(error).__name__}: {error}",
+                file=sys.stderr,
+            )
+            fallback_result = self.fallback.extract(text)
+            return TripleExtractionResult(
+                triples=fallback_result.triples,
+                extraction_mode=fallback_result.extraction_mode,
+                fallback_used=True,
+            )
+
+
+def build_triple_extractor(
+    config: PCGExtractionConfig | None = None,
+    completion_fn: Callable[..., Any] | None = None,
+) -> DeterministicTripleExtractor | PrimaryFallbackTripleExtractor:
+    resolved_config = config or PCGExtractionConfig.from_env()
+    fallback = DeterministicTripleExtractor()
+    if not resolved_config.litellm_enabled:
+        return fallback
+    try:
+        primary = LiteLLMTripleExtractor(
+            model=resolved_config.model,
+            debug=resolved_config.debug,
+            completion_fn=completion_fn,
+        )
+    except PCGExtractionConfigurationError:
+        return fallback
+    return PrimaryFallbackTripleExtractor(primary=primary, fallback=fallback)
+
+
+def extract_triples_with_inference(
+    text: str,
+    *,
+    config: PCGExtractionConfig | None = None,
+    environment: Mapping[str, str] | None = None,
+    completion_fn: Callable[..., Any] | None = None,
+) -> TripleExtractionResult:
+    resolved_config = config or PCGExtractionConfig.from_env(environment)
+    return build_triple_extractor(
+        config=resolved_config,
+        completion_fn=completion_fn,
+    ).extract(text)
 
 
 def _match_relation(text: str) -> str | None:
@@ -384,7 +614,7 @@ def triples_to_parameters(
     primary_biome = OBJECT_TO_TILE.get(primary_obj, default_biome)
 
     # Secondary biomes from remaining objects
-    secondary = []
+    secondary: list[str] = []
     for obj, _ in sorted_objects[1:]:
         tile = OBJECT_TO_TILE.get(obj)
         if tile and tile != primary_biome and tile not in secondary:
@@ -444,6 +674,8 @@ class GeneratedTilemap:
     parameters: BiomeParameters
     triples: tuple[OROTriple, ...]
     seed: int
+    extraction_mode: str = PCG_EXTRACTION_MODE_DETERMINISTIC
+    extraction_fallback_used: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -453,6 +685,8 @@ class GeneratedTilemap:
             "parameters": self.parameters.to_dict(),
             "triples": [t.to_dict() for t in self.triples],
             "seed": self.seed,
+            "extraction_mode": self.extraction_mode,
+            "extraction_fallback_used": self.extraction_fallback_used,
         }
 
 
@@ -660,10 +894,179 @@ def narrative_to_tilemap(
     width: int = 20,
     height: int = 16,
     seed: int | None = None,
+    environment: Mapping[str, str] | None = None,
+    extraction_config: PCGExtractionConfig | None = None,
+    completion_fn: Callable[..., Any] | None = None,
 ) -> GeneratedTilemap:
     """Full pipeline: narrative text → O-R-O triples → parameters → tilemap."""
     if seed is None:
         seed = int(hashlib.md5(narrative.encode()).hexdigest()[:8], 16)
-    triples = extract_triples(narrative)
-    parameters = triples_to_parameters(triples)
-    return generate_tilemap(parameters, triples, width=width, height=height, seed=seed)
+    extraction = extract_triples_with_inference(
+        narrative,
+        config=extraction_config,
+        environment=environment,
+        completion_fn=completion_fn,
+    )
+    parameters = triples_to_parameters(list(extraction.triples))
+    tilemap = generate_tilemap(
+        parameters,
+        extraction.triples,
+        width=width,
+        height=height,
+        seed=seed,
+    )
+    return GeneratedTilemap(
+        width=tilemap.width,
+        height=tilemap.height,
+        tiles=tilemap.tiles,
+        parameters=tilemap.parameters,
+        triples=tilemap.triples,
+        seed=tilemap.seed,
+        extraction_mode=extraction.extraction_mode,
+        extraction_fallback_used=extraction.fallback_used,
+    )
+
+
+def _build_litellm_messages(text: str) -> list[dict[str, str]]:
+    system_prompt = (
+        "Extract spatial Object-Relation-Object triples from the narrative. "
+        "Return JSON only as an array of objects with keys subject, relation, object. "
+        "Use canonical objects from the supplied vocabulary and canonical relations only. "
+        "Omit uncertain triples instead of guessing."
+    )
+    payload: dict[str, Any] = {
+        "narrative": text,
+        "allowed_relations": sorted(SPATIAL_RELATIONS),
+        "allowed_objects": sorted(set(OBJECT_VOCABULARY.values())),
+    }
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": json.dumps(payload)},
+    ]
+
+
+def _extract_litellm_content(response: Any) -> str:
+    if isinstance(response, dict):
+        response_dict = cast(dict[str, Any], response)
+        choices = cast(list[dict[str, Any]], response_dict.get("choices", []))
+        if not choices:
+            raise PCGExtractionError("LiteLLM returned no choices for PCG extraction")
+        message = cast(dict[str, Any], choices[0].get("message", {}))
+        content = message.get("content", "")
+        if isinstance(content, list):
+            content_parts = cast(list[Any], content)
+            content = "".join(_stringify_content_part(part) for part in content_parts)
+        normalized_content = str(content).strip()
+        if not normalized_content:
+            raise PCGExtractionError("LiteLLM returned empty PCG extraction content")
+        return normalized_content
+    choices = getattr(response, "choices", None)
+    if not choices:
+        raise PCGExtractionError("LiteLLM returned no choices for PCG extraction")
+    message_obj = getattr(choices[0], "message", None)
+    if message_obj is None:
+        raise PCGExtractionError("LiteLLM returned no message for PCG extraction")
+    content = getattr(message_obj, "content", "")
+    if isinstance(content, list):
+        content_parts = cast(list[Any], content)
+        content = "".join(_stringify_content_part(part) for part in content_parts)
+    normalized_content = str(content).strip()
+    if not normalized_content:
+        raise PCGExtractionError("LiteLLM returned empty PCG extraction content")
+    return normalized_content
+
+
+def _parse_litellm_triples(content: str) -> list[OROTriple]:
+    normalized_content = _coerce_json_array_text(content)
+    try:
+        parsed = json.loads(normalized_content)
+    except json.JSONDecodeError as error:
+        raise PCGExtractionError("LiteLLM PCG response was not valid JSON") from error
+    if not isinstance(parsed, list):
+        raise PCGExtractionError("LiteLLM PCG response must be a JSON array")
+    parsed_list = cast(list[Any], parsed)
+    triples: list[OROTriple] = []
+    seen: set[tuple[str, str, str]] = set()
+    for item in parsed_list:
+        if not isinstance(item, dict):
+            raise PCGExtractionError("Each PCG triple must be a JSON object")
+        payload = cast(LiteLLMTriplePayload, item)
+        triple = _normalize_llm_triple(payload)
+        key = (triple.subject, triple.relation, triple.object_)
+        if key not in seen:
+            seen.add(key)
+            triples.append(triple)
+    return triples
+
+
+def _normalize_llm_triple(payload: LiteLLMTriplePayload) -> OROTriple:
+    subject = _normalize_object_name(str(payload.get("subject", "")))
+    relation = _normalize_relation_name(str(payload.get("relation", "")))
+    object_name = _normalize_object_name(str(payload.get("object", "")))
+    if not subject or not relation or not object_name:
+        raise PCGExtractionError("LiteLLM PCG response omitted required triple fields")
+    return OROTriple(subject=subject, relation=relation, object_=object_name)
+
+
+def _normalize_object_name(value: str) -> str:
+    normalized = value.strip().lower().replace("-", " ")
+    canonical = OBJECT_VOCABULARY.get(normalized)
+    if canonical is not None:
+        return canonical
+    if normalized in OBJECT_TO_TILE:
+        return normalized
+    if not normalized:
+        raise PCGExtractionError("LiteLLM PCG response omitted object content")
+    return normalized
+
+
+def _normalize_relation_name(value: str) -> str:
+    normalized = value.strip().lower().replace("-", "_")
+    if normalized in SPATIAL_RELATIONS:
+        return normalized
+    relation_lookup_key = normalized.replace("_", " ")
+    canonical = RELATION_VOCABULARY.get(relation_lookup_key)
+    if canonical is not None:
+        return canonical
+    if not normalized:
+        raise PCGExtractionError("LiteLLM PCG response omitted relation content")
+    return normalized
+
+
+def _coerce_json_array_text(content: str) -> str:
+    stripped = content.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.strip("`")
+        if stripped.lower().startswith("json"):
+            stripped = stripped[4:]
+        stripped = stripped.strip()
+    start = stripped.find("[")
+    end = stripped.rfind("]")
+    if start == -1 or end == -1 or end < start:
+        raise PCGExtractionError("LiteLLM PCG response did not contain a JSON array")
+    return stripped[start : end + 1]
+
+
+def _stringify_content_part(part: Any) -> str:
+    if isinstance(part, dict):
+        return str(cast(dict[str, Any], part).get("text", ""))
+    text = getattr(part, "text", None)
+    if text is not None:
+        return str(text)
+    return str(part)
+
+
+def _pcg_debug_log(enabled: bool, event: str, payload: dict[str, Any]) -> None:
+    if not enabled:
+        return
+    print(
+        f"[PCG debug] {event}: {json.dumps(payload, ensure_ascii=False)}",
+        file=sys.stderr,
+    )
+
+
+def _truncate_debug_text(text: str, limit: int = 600) -> str:
+    normalized = text.strip()
+    if len(normalized) <= limit:
+        return normalized
+    return f"{normalized[:limit]}…"

@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from world_kernel.pcg import (
     OROTriple,
+    PCG_EXTRACTION_MODE_DETERMINISTIC,
+    PCG_EXTRACTION_MODE_LITELLM,
+    PCGExtractionConfig,
     extract_triples,
+    extract_triples_with_inference,
     generate_tilemap,
     narrative_to_tilemap,
     triples_to_parameters,
@@ -132,6 +137,143 @@ class NarrativeToTilemapTestCase(unittest.TestCase):
         map_a = narrative_to_tilemap(narrative)
         map_b = narrative_to_tilemap(narrative)
         self.assertEqual(map_a.tiles, map_b.tiles)
+
+    def test_uses_litellm_extraction_when_configured(self) -> None:
+        def completion_fn(**_: object) -> dict[str, object]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                '[{"subject":"temple","relation":"center_of","object":"forest"}]'
+                            )
+                        }
+                    }
+                ]
+            }
+
+        tilemap = narrative_to_tilemap(
+            "A sacred site hidden in the woods.",
+            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            completion_fn=completion_fn,
+            seed=123,
+        )
+        self.assertEqual(tilemap.extraction_mode, PCG_EXTRACTION_MODE_LITELLM)
+        self.assertFalse(tilemap.extraction_fallback_used)
+        self.assertEqual(tilemap.triples[0].subject, "temple")
+
+    def test_litellm_falls_back_to_deterministic_extraction(self) -> None:
+        def completion_fn(**_: object) -> dict[str, object]:
+            return {"choices": [{"message": {"content": "not valid json"}}]}
+
+        tilemap = narrative_to_tilemap(
+            "Ancient ruins in the marsh.",
+            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            completion_fn=completion_fn,
+            seed=42,
+        )
+        self.assertEqual(tilemap.extraction_mode, PCG_EXTRACTION_MODE_DETERMINISTIC)
+        self.assertTrue(tilemap.extraction_fallback_used)
+        self.assertEqual(tilemap.triples[0].subject, "ruins")
+
+    def test_accepts_unknown_llm_object_without_fallback(self) -> None:
+        def completion_fn(**_: object) -> dict[str, object]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                '[{"subject":"temple","relation":"near","object":"shore"}]'
+                            )
+                        }
+                    }
+                ]
+            }
+
+        tilemap = narrative_to_tilemap(
+            "The village temple sits near the shore.",
+            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            completion_fn=completion_fn,
+            seed=101,
+        )
+        self.assertEqual(tilemap.extraction_mode, PCG_EXTRACTION_MODE_LITELLM)
+        self.assertFalse(tilemap.extraction_fallback_used)
+        self.assertEqual(tilemap.triples[0].object_, "shore")
+
+    def test_accepts_unknown_llm_relation_without_fallback(self) -> None:
+        def completion_fn(**_: object) -> dict[str, object]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                '[{"subject":"temple","relation":"faces","object":"shore"}]'
+                            )
+                        }
+                    }
+                ]
+            }
+
+        tilemap = narrative_to_tilemap(
+            "The temple faces the shore.",
+            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            completion_fn=completion_fn,
+            seed=102,
+        )
+        self.assertEqual(tilemap.extraction_mode, PCG_EXTRACTION_MODE_LITELLM)
+        self.assertFalse(tilemap.extraction_fallback_used)
+        self.assertEqual(tilemap.triples[0].relation, "faces")
+
+
+class TripleExtractionConfigTestCase(unittest.TestCase):
+    def test_from_env_reuses_inference_settings(self) -> None:
+        config = PCGExtractionConfig.from_env(
+            {
+                "WORLD_KERNEL_INFERENCE_PROVIDER": "litellm",
+                "WORLD_KERNEL_INFERENCE_MODEL": "gpt-4o-mini",
+            }
+        )
+        self.assertTrue(config.litellm_enabled)
+        self.assertEqual(config.model, "gpt-4o-mini")
+
+    def test_extract_triples_with_inference_defaults_to_deterministic(self) -> None:
+        result = extract_triples_with_inference(
+            "A village near the forest.",
+            environment={"WORLD_KERNEL_PCG_PROVIDER": "deterministic"},
+        )
+        self.assertEqual(result.extraction_mode, PCG_EXTRACTION_MODE_DETERMINISTIC)
+        self.assertFalse(result.fallback_used)
+        self.assertEqual(result.triples[0].subject, "village")
+
+    def test_debug_logging_reports_litellm_parse_failures(self) -> None:
+        def completion_fn(**_: object) -> dict[str, object]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                '[{"subject":"shore","relation":"near","object":"village"}]'
+                            )
+                        }
+                    }
+                ]
+            }
+
+        with patch("sys.stderr") as mock_stderr:
+            result = extract_triples_with_inference(
+                "A village near the shore.",
+                environment={
+                    "WORLD_KERNEL_PCG_PROVIDER": "litellm",
+                    "WORLD_KERNEL_PCG_MODEL": "fake-model",
+                    "WORLD_KERNEL_PCG_DEBUG": "true",
+                },
+                completion_fn=completion_fn,
+            )
+        self.assertEqual(result.extraction_mode, PCG_EXTRACTION_MODE_LITELLM)
+        self.assertFalse(result.fallback_used)
+        written = "".join(call.args[0] for call in mock_stderr.write.call_args_list)
+        self.assertIn("litellm raw content", written)
+        self.assertIn("litellm parsed triples", written)
 
 
 if __name__ == "__main__":
