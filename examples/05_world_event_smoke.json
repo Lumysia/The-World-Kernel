@@ -1,0 +1,12 @@
+{
+  "event_id": "ex-05-world-event-smoke-seeded",
+  "timestamp": "2026-04-01T19:20:00Z",
+  "scene_id": "market_lane",
+  "summary": "Smoke from a forge flare drifted across the market lane.",
+  "authority": "engine",
+  "event_kind": "observation",
+  "related_entity_ids": ["npc.blacksmith.mira", "scene.market_lane"],
+  "observed_npc_ids": ["npc.blacksmith.mira"],
+  "keywords": ["smoke", "warning", "sequence_seed"],
+  "evidence_refs": ["market-lantern-watch"]
+}

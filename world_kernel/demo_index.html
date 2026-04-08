@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Kernel Village Demo</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #0f1117; color: #cdd6e4; font-size: 13px; overflow: hidden; height: 100vh; }
+
+    /* --- nav --- */
+    .nav { display: flex; align-items: center; gap: 20px; padding: 0 20px; height: 40px; background: #161920; border-bottom: 1px solid #252a35; font-size: 12px; }
+    .nav-brand { font-weight: 700; font-size: 13px; color: #e8ecf4; letter-spacing: 0.3px; }
+    .nav a { color: #7aa2f7; text-decoration: none; }
+    .nav a:hover { color: #a9c4ff; }
+    .nav .nav-sep { color: #333a48; }
+
+    /* --- main layout --- */
+    .app { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr; height: calc(100vh - 40px); }
+
+    /* --- left: map panel --- */
+    .map-panel { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #13161d; border-right: 1px solid #252a35; overflow-y: auto; width: fit-content; }
+    .status-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8892a8; flex-wrap: wrap; }
+    .status-bar .badge { padding: 2px 8px; border-radius: 4px; background: #1e2230; border: 1px solid #2a3040; font-weight: 600; }
+    .status-bar .badge.phase-dawn { color: #e0a86e; border-color: #3d3020; }
+    .status-bar .badge.phase-day { color: #7ee787; border-color: #1e3a20; }
+    .status-bar .badge.phase-dusk { color: #d4a0e8; border-color: #302040; }
+    .status-bar .badge.phase-night { color: #6e8cb8; border-color: #1e2540; }
+
+    #grid { display: grid; gap: 1px; background: #0a0d12; border-radius: 8px; padding: 1px; user-select: none; }
+    .tile { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-size: 16px; cursor: default; transition: filter 0.1s; position: relative; }
+    .tile:hover { filter: brightness(1.2); }
+    .tile.highlight { box-shadow: 0 0 0 2px #7aa2f7 inset; }
+    .t-grass { background: #2d4a33; } .t-path { background: #5c5040; } .t-plaza { background: #6a665c; }
+    .t-forge { background: #6a3d30; } .t-bakery { background: #6a5530; } .t-field { background: #4a7a30; }
+    .t-tavern { background: #4a3858; } .t-garden { background: #2a5a44; } .t-house { background: #544a40; }
+    .t-gate { background: #3a4a60; } .t-tree { background: #1a3420; } .t-water { background: #1e4a74; }
+    .tile .pip { position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: #e8a040; }
+
+    .move-keys { display: grid; grid-template-columns: repeat(3, 38px); gap: 4px; justify-content: center; }
+    .move-keys button { width: 38px; height: 34px; border-radius: 6px; background: #1e2230; border: 1px solid #2a3345; color: #cdd6e4; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+    .move-keys button:hover { background: #2a3040; }
+    .move-keys button:active { background: #333d50; }
+    .tick-btn { width: 100%; padding: 6px; border-radius: 6px; background: #1a2540; border: 1px solid #2a4070; color: #7aa2f7; cursor: pointer; font-size: 12px; font-weight: 600; }
+    .tick-btn:hover { background: #1e2d50; }
+
+    /* --- right: interaction panel --- */
+    .interaction-panel { display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+
+    /* top: nearby bar */
+    .nearby-bar { display: flex; align-items: stretch; gap: 0; border-bottom: 1px solid #252a35; background: #161920; min-height: 52px; overflow-x: auto; }
+    .npc-chip { display: flex; align-items: center; gap: 8px; padding: 8px 16px; cursor: pointer; border-right: 1px solid #1e2230; transition: background 0.1s; white-space: nowrap; }
+    .npc-chip:hover { background: #1c2030; }
+    .npc-chip.active { background: #1a2240; box-shadow: inset 0 -2px 0 #7aa2f7; }
+    .npc-chip .chip-icon { font-size: 18px; }
+    .npc-chip .chip-name { font-weight: 600; font-size: 12px; }
+    .npc-chip .chip-role { color: #6a7488; font-size: 11px; }
+    .npc-chip .chip-alert { color: #e8a040; font-size: 10px; }
+    .npc-chip-empty { padding: 8px 16px; color: #4a5368; font-style: italic; display: flex; align-items: center; }
+
+    /* middle: scrollable content */
+    .content { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+
+    /* npc info card */
+    .npc-info { padding: 12px; background: #161920; border: 1px solid #252a35; border-radius: 8px; }
+    .npc-info-header { display: flex; justify-content: space-between; align-items: center; }
+    .npc-info-name { font-weight: 700; font-size: 14px; color: #e8ecf4; }
+    .npc-info-detail { margin-top: 6px; color: #8892a8; font-size: 12px; line-height: 1.5; }
+    .npc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .tag { padding: 2px 8px; border-radius: 4px; background: #1e2838; border: 1px solid #2a3650; font-size: 11px; color: #8aa8d8; }
+    .tag.alert { background: #2e2418; border-color: #4a3a20; color: #e8a040; }
+
+    /* inventory strip */
+    .inv-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+    .inv-item { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #161920; border: 1px solid #252a35; border-radius: 6px; cursor: pointer; transition: all 0.1s; }
+    .inv-item:hover { border-color: #3a4a60; }
+    .inv-item.active { border-color: #7aa2f7; background: #1a2240; }
+    .inv-item .inv-icon { font-size: 16px; }
+    .inv-item .inv-name { font-size: 12px; }
+
+    /* dialogue section */
+    .section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #4a5368; }
+    .dialogue-box { background: #161920; border: 1px solid #252a35; border-radius: 8px; min-height: 80px; max-height: 240px; overflow-y: auto; }
+    .dialogue-line { padding: 8px 12px; border-bottom: 1px solid #1a1e28; display: flex; gap: 8px; }
+    .dialogue-line:last-child { border-bottom: none; }
+    .dialogue-line .speaker { font-weight: 700; color: #7aa2f7; white-space: nowrap; min-width: 60px; font-size: 12px; }
+    .dialogue-line .speaker.sp-system { color: #6a7488; }
+    .dialogue-line .speaker.sp-npc { color: #7ee787; }
+    .dialogue-line .text { color: #c5cee0; line-height: 1.5; }
+
+    /* action bar */
+    .action-bar { display: flex; gap: 6px; padding: 12px 16px; border-top: 1px solid #252a35; background: #161920; align-items: center; }
+    .action-bar select { padding: 7px 8px; background: #1a1e28; color: #cdd6e4; border: 1px solid #2a3345; border-radius: 6px; font-size: 12px; }
+    .action-bar input { flex: 1; padding: 8px 10px; background: #1a1e28; color: #e8ecf4; border: 1px solid #2a3345; border-radius: 6px; font-size: 13px; }
+    .action-bar input::placeholder { color: #4a5368; }
+    .send-btn { padding: 8px 16px; background: #1f6feb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; white-space: nowrap; }
+    .send-btn:hover { background: #388bfd; }
+    .send-btn:disabled { opacity: 0.5; cursor: wait; }
+
+    /* events & memory */
+    .event-item { padding: 6px 0; border-bottom: 1px solid #1a1e28; color: #6a7a90; font-size: 12px; }
+    .event-item:last-child { border-bottom: none; }
+    .event-time { color: #4a5368; font-size: 11px; }
+
+    .collapsible-header { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+    .collapsible-header .arrow { font-size: 10px; color: #4a5368; transition: transform 0.15s; }
+    .collapsible-header.open .arrow { transform: rotate(90deg); }
+    .collapsible-body { display: none; }
+    .collapsible-body.open { display: block; }
+
+    .mem-card { padding: 6px 8px; background: #13161d; border: 1px solid #1e2230; border-radius: 6px; margin-top: 4px; font-size: 11px; }
+    .mem-label { font-weight: 700; text-transform: uppercase; font-size: 9px; letter-spacing: 0.5px; }
+    .mem-label.mem-memory { color: #7aa2f7; }
+    .mem-label.mem-chronicle { color: #b48ead; }
+    .mem-label.mem-state { color: #a3be8c; }
+    .mem-text { color: #8892a8; margin-top: 2px; }
+
+    .debug-box { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 11px; color: #4a5368; background: #0d0f14; border: 1px solid #1a1e28; border-radius: 6px; padding: 8px; max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
+
+    /* kbd hint */
+    kbd { padding: 1px 5px; background: #1e2230; border: 1px solid #2a3345; border-radius: 3px; font-size: 11px; font-family: inherit; color: #6a7a90; }
+  </style>
+</head>
+<body>
+  <div class="nav">
+    <span class="nav-brand">The World Kernel</span>
+    <span class="nav-sep">|</span>
+    <a href="/">Village Demo</a>
+    <a href="/genesis">Genesis PCG</a>
+    <span style="flex:1"></span>
+    <span style="color:#4a5368">Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &nbsp; Tick: <kbd>Space</kbd></span>
+  </div>
+
+  <div class="app">
+    <!-- LEFT: map -->
+    <div class="map-panel">
+      <div class="status-bar" id="statusBar"></div>
+      <div id="grid"></div>
+      <div class="move-keys">
+        <div></div><button onclick="move('up')">W</button><div></div>
+        <button onclick="move('left')">A</button>
+        <button class="tick-btn" onclick="tick()" style="width:38px;height:34px;padding:0">T</button>
+        <button onclick="move('right')">D</button>
+        <div></div><button onclick="move('down')">S</button><div></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: interaction -->
+    <div class="interaction-panel">
+      <!-- nearby NPC bar -->
+      <div class="nearby-bar" id="nearbyBar"></div>
+
+      <!-- scrollable content -->
+      <div class="content" id="mainContent">
+        <!-- npc info -->
+        <div id="npcInfo"></div>
+
+        <!-- inventory -->
+        <div>
+          <div class="section-label">Inventory</div>
+          <div class="inv-strip" id="invStrip" style="margin-top:6px"></div>
+        </div>
+
+        <!-- dialogue -->
+        <div>
+          <div class="section-label">Dialogue</div>
+          <div class="dialogue-box" id="dialogueBox" style="margin-top:6px">
+            <div class="dialogue-line"><span class="text" style="color:#4a5368">Interact with an NPC to begin a conversation.</span></div>
+          </div>
+        </div>
+
+        <!-- events -->
+        <div>
+          <div class="collapsible-header" onclick="toggleCollapsible(this)">
+            <span class="arrow">&#9654;</span>
+            <span class="section-label">Recent Events</span>
+          </div>
+          <div class="collapsible-body" id="eventsPanel"></div>
+        </div>
+
+        <!-- kernel memory -->
+        <div>
+          <div class="collapsible-header" onclick="toggleCollapsible(this)">
+            <span class="arrow">&#9654;</span>
+            <span class="section-label">Kernel Memory</span>
+          </div>
+          <div class="collapsible-body" id="memoryPanel"></div>
+        </div>
+
+        <!-- debug -->
+        <div>
+          <div class="collapsible-header" onclick="toggleCollapsible(this)">
+            <span class="arrow">&#9654;</span>
+            <span class="section-label">Debug</span>
+          </div>
+          <div class="collapsible-body">
+            <div class="debug-box" id="debugBox" style="margin-top:6px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- bottom: action bar -->
+      <div class="action-bar">
+        <select id="actionType">
+          <option value="dialogue">Talk</option>
+          <option value="offer_item">Give</option>
+          <option value="inspect">Inspect</option>
+          <option value="use">Use</option>
+          <option value="attack">Attack</option>
+        </select>
+        <select id="itemSelect" style="display:none;max-width:120px"></select>
+        <input id="utterance" placeholder="Say something..." value="How is the village today?" />
+        <button class="send-btn" id="sendBtn" onclick="doInteract()">Send</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// --- state ---
+let S = null; // full server state
+let dialogue = [];
+let focusNpcId = null;
+let focusItemId = null;
+let sending = false;
+
+const NPC_ICON = { blacksmith: '\u2692', baker: '\uD83C\uDF5E', farmer: '\uD83C\uDF3E', guard: '\uD83D\uDEE1', innkeeper: '\uD83C\uDF7A', herbalist: '\uD83C\uDF3F' };
+const ITEM_ICON = { food: '\uD83C\uDF4E', grain: '\uD83C\uDF5E', herb: '\uD83C\uDF3F', remedy: '\uD83E\uDDF4', metal: '\u26D3', tool: '\uD83E\uDEA3', repair: '\u2692' };
+const TILE_ICON = { plaza: '\u00B7', forge: '\u2692', bakery: '\uD83C\uDF5E', field: '\uD83C\uDF3E', tavern: '\uD83C\uDF7A', garden: '\uD83C\uDF3F', gate: '\uD83D\uDEE1', tree: '\uD83C\uDF32', water: '\u2248' };
+
+// --- api helpers ---
+async function post(path, body = {}) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+}
+
+// --- actions ---
+async function move(dir) {
+  const result = await post('/api/demo/move', { direction: dir });
+  S = result;
+  render();
+}
+async function tick() {
+  S = await post('/api/demo/tick', { steps: 1 });
+  render();
+}
+async function doInteract() {
+  if (sending) return;
+  const actionType = document.getElementById('actionType').value;
+  const utterance = document.getElementById('utterance').value;
+  const itemId = document.getElementById('itemSelect').value;
+
+  // determine target
+  let targetId = focusNpcId;
+  if (actionType === 'inspect' && !targetId) targetId = S.state.player.scene_id;
+  if (actionType === 'use' && !targetId) targetId = 'player';
+  if (!targetId && actionType === 'inspect') targetId = S.state.player.scene_id;
+  if (!targetId) { /* need a target for dialogue etc */ }
+
+  sending = true;
+  document.getElementById('sendBtn').disabled = true;
+  document.getElementById('sendBtn').textContent = '...';
+  try {
+    const result = await post('/api/demo/interact', {
+      action_type: actionType,
+      target_entity_id: targetId || '',
+      item_entity_id: (actionType === 'offer_item' || actionType === 'use') ? (focusItemId || itemId) : '',
+      utterance,
+    });
+    S = result;
+    dialogue = result.dialogue || [];
+    render();
+    refreshMemory();
+  } catch(e) {
+    dialogue = [{ speaker: 'error', content: String(e) }];
+    renderDialogue();
+  } finally {
+    sending = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('sendBtn').textContent = 'Send';
+  }
+}
+
+// --- keyboard ---
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+  const key = e.key.toLowerCase();
+  if (key === 'w' || key === 'arrowup') { e.preventDefault(); move('up'); }
+  else if (key === 'a' || key === 'arrowleft') { e.preventDefault(); move('left'); }
+  else if (key === 's' || key === 'arrowdown') { e.preventDefault(); move('down'); }
+  else if (key === 'd' || key === 'arrowright') { e.preventDefault(); move('right'); }
+  else if (key === ' ') { e.preventDefault(); tick(); }
+  else if (key === 'enter') { e.preventDefault(); doInteract(); }
+});
+
+// --- rendering ---
+function render() {
+  if (!S) return;
+  renderStatus();
+  renderGrid();
+  renderNearbyBar();
+  renderNpcInfo();
+  renderInventory();
+  renderDialogue();
+  renderEvents();
+  renderActionBar();
+  renderDebug();
+}
+
+function renderStatus() {
+  const { clock, phase, player } = S.state;
+  const bar = document.getElementById('statusBar');
+  bar.innerHTML = `
+    <span class="badge phase-${phase}">${phase}</span>
+    <span>${clock}</span>
+    <span style="color:#4a5368">\u00B7</span>
+    <span>${player.scene_title}</span>
+    <span style="color:#4a5368">\u00B7</span>
+    <span>(${player.position.x}, ${player.position.y})</span>
+  `;
+}
+
+function renderGrid() {
+  const { map: m, npcs, player, world_items } = S.state;
+  const grid = document.getElementById('grid');
+  grid.style.gridTemplateColumns = `repeat(${m.width}, 34px)`;
+  grid.innerHTML = '';
+  const npcMap = new Map();
+  for (const npc of npcs) npcMap.set(`${npc.position.x},${npc.position.y}`, npc);
+  const itemMap = new Map();
+  for (const it of world_items) if (it.position) itemMap.set(`${it.position.x},${it.position.y}`, it);
+
+  for (let y = 0; y < m.height; y++) {
+    for (let x = 0; x < m.width; x++) {
+      const tile = document.createElement('div');
+      const type = m.tiles[y][x];
+      tile.className = `tile t-${type}`;
+      const key = `${x},${y}`;
+      if (player.position.x === x && player.position.y === y) {
+        tile.textContent = '\uD83D\uDE42';
+        tile.title = `Player (${x},${y})`;
+      } else if (npcMap.has(key)) {
+        const npc = npcMap.get(key);
+        tile.textContent = NPC_ICON[npc.role] || 'N';
+        tile.title = `${npc.name} (${npc.role})`;
+        if (!npc.status?.is_default) tile.innerHTML += '<span class="pip"></span>';
+        tile.style.cursor = 'pointer';
+        tile.onclick = () => { focusNpcId = npc.npc_id; render(); };
+      } else if (itemMap.has(key)) {
+        const it = itemMap.get(key);
+        tile.textContent = ITEM_ICON[it.tags?.[0]] || '\u2022';
+        tile.title = it.display_name;
+      } else {
+        tile.textContent = TILE_ICON[type] || '';
+        tile.title = `${type} (${x},${y})`;
+      }
+      // highlight nearby
+      if (Math.abs(player.position.x - x) + Math.abs(player.position.y - y) <= 1 && !(player.position.x === x && player.position.y === y)) {
+        // subtle highlight on adjacent tiles
+      }
+      grid.appendChild(tile);
+    }
+  }
+}
+
+function renderNearbyBar() {
+  const bar = document.getElementById('nearbyBar');
+  const nearby = S.state.npcs.filter(n => n.near_player);
+  if (!nearby.length) {
+    bar.innerHTML = '<div class="npc-chip-empty">Walk near an NPC to interact</div>';
+    if (focusNpcId && !S.state.npcs.some(n => n.npc_id === focusNpcId && n.near_player)) {
+      // keep focus for context but dim it
+    }
+    return;
+  }
+  // auto-select first nearby if no focus or focus walked away
+  if (!focusNpcId || !nearby.some(n => n.npc_id === focusNpcId)) {
+    focusNpcId = nearby[0].npc_id;
+  }
+  bar.innerHTML = nearby.map(npc => {
+    const active = npc.npc_id === focusNpcId ? ' active' : '';
+    const alert = npc.status && !npc.status.is_default ? `<div class="chip-alert">${npc.status.code}</div>` : '';
+    return `<div class="npc-chip${active}" onclick="focusNpcId='${npc.npc_id}';render()">
+      <span class="chip-icon">${NPC_ICON[npc.role] || 'N'}</span>
+      <div>
+        <div class="chip-name">${npc.name}</div>
+        <div class="chip-role">${npc.role}</div>
+        ${alert}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderNpcInfo() {
+  const panel = document.getElementById('npcInfo');
+  if (!focusNpcId) { panel.innerHTML = ''; return; }
+  const npc = S.state.npcs.find(n => n.npc_id === focusNpcId);
+  if (!npc) { panel.innerHTML = ''; return; }
+
+  const status = npc.status || { code: 'default', summary: '', is_default: true };
+  const condition = npc.condition;
+  const held = (npc.held_items || []).map(i => i.display_name).join(', ') || 'nothing';
+  const wanted = (npc.wanted_item_tags || []);
+
+  let details = `<div class="npc-info-detail">${npc.item_focus}</div>`;
+  if (!status.is_default) {
+    details += `<div class="npc-tags"><span class="tag alert">${status.code}: ${status.summary}</span></div>`;
+  }
+  if (condition && !condition.resolved) {
+    details += `<div class="npc-info-detail" style="color:#e8a040">Need: ${condition.summary}</div>`;
+  }
+  details += `<div class="npc-info-detail">Holding: ${held}</div>`;
+  if (wanted.length) {
+    details += `<div class="npc-tags">${wanted.map(t => `<span class="tag">${t}</span>`).join('')}</div>`;
+  }
+
+  panel.innerHTML = `<div class="npc-info">
+    <div class="npc-info-header">
+      <span class="npc-info-name">${NPC_ICON[npc.role] || ''} ${npc.name}</span>
+      <span style="color:#4a5368;font-size:11px">${npc.role}</span>
+    </div>
+    ${details}
+  </div>`;
+}
+
+function renderInventory() {
+  const strip = document.getElementById('invStrip');
+  const items = S.state.player_inventory || [];
+  if (!items.length) { strip.innerHTML = '<span style="color:#4a5368">Pack empty</span>'; return; }
+  // keep focusItemId valid
+  if (focusItemId && !items.some(i => i.item_id === focusItemId)) focusItemId = null;
+  strip.innerHTML = items.map(item => {
+    const active = item.item_id === focusItemId ? ' active' : '';
+    const icon = ITEM_ICON[item.tags?.[0]] || '\u2022';
+    return `<div class="inv-item${active}" onclick="focusItemId=focusItemId==='${item.item_id}'?null:'${item.item_id}';render()" title="${item.description}">
+      <span class="inv-icon">${icon}</span>
+      <span class="inv-name">${item.display_name}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderDialogue() {
+  const box = document.getElementById('dialogueBox');
+  if (!dialogue.length) {
+    box.innerHTML = '<div class="dialogue-line"><span class="text" style="color:#4a5368">Interact with an NPC to begin a conversation.</span></div>';
+    return;
+  }
+  box.innerHTML = dialogue.map(turn => {
+    let cls = 'speaker';
+    if (turn.speaker === 'system') cls += ' sp-system';
+    else if (turn.speaker !== 'player' && turn.speaker !== 'Player') cls += ' sp-npc';
+    return `<div class="dialogue-line"><span class="${cls}">${turn.speaker}</span><span class="text">${turn.content}</span></div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderEvents() {
+  const panel = document.getElementById('eventsPanel');
+  const events = (S.state.recent_events || []).slice().reverse();
+  if (!events.length) { panel.innerHTML = '<div style="color:#4a5368;padding:8px 0">No events yet.</div>'; return; }
+  panel.innerHTML = events.map(ev =>
+    `<div class="event-item"><span class="event-time">${ev.timestamp.split('T')[1]?.replace('Z','') || ''}</span> ${ev.summary}</div>`
+  ).join('');
+}
+
+function renderActionBar() {
+  const actionType = document.getElementById('actionType').value;
+  const itemSelect = document.getElementById('itemSelect');
+  const needsItem = actionType === 'offer_item' || actionType === 'use';
+  itemSelect.style.display = needsItem ? 'block' : 'none';
+  if (needsItem) {
+    const items = S.state.player_inventory || [];
+    const prev = itemSelect.value;
+    itemSelect.innerHTML = items.map(i => `<option value="${i.item_id}">${i.display_name}</option>`).join('');
+    if (focusItemId && items.some(i => i.item_id === focusItemId)) {
+      itemSelect.value = focusItemId;
+    } else if (prev && items.some(i => i.item_id === prev)) {
+      itemSelect.value = prev;
+    }
+  }
+  const input = document.getElementById('utterance');
+  if (actionType === 'ask_question') input.placeholder = 'Ask a question...';
+  else if (actionType === 'dialogue') input.placeholder = 'Say something...';
+  else input.placeholder = 'Optional note...';
+}
+
+function renderDebug() {
+  document.getElementById('debugBox').textContent = JSON.stringify({
+    player: S.state.player,
+    nearby_npc_ids: S.state.nearby_npc_ids,
+    nearby_item_ids: S.state.nearby_item_ids,
+    kernel_world_state: S.kernel_world_state,
+    last_kernel_response: S.last_kernel_response,
+  }, null, 2);
+}
+
+// --- collapsibles ---
+function toggleCollapsible(header) {
+  header.classList.toggle('open');
+  const body = header.nextElementSibling;
+  body.classList.toggle('open');
+}
+
+// --- memory ---
+async function refreshMemory() {
+  try {
+    const data = await (await fetch('/api/demo/memory')).json();
+    const panel = document.getElementById('memoryPanel');
+    let html = '';
+    if (data.world_state) {
+      const t = data.world_state.tension || 0;
+      const color = t <= 1 ? '#a3be8c' : t <= 3 ? '#ebcb8b' : '#bf616a';
+      html += `<div class="mem-card"><span class="mem-label mem-state">World State</span> <span style="color:${color}">tension ${t}/5</span></div>`;
+    }
+    for (const [npcId, npc] of Object.entries(data.npcs || {})) {
+      const mems = (npc.memories || []).slice(-3);
+      const chrons = (npc.chronicles || []).slice(-2);
+      if (!mems.length && !chrons.length && !npc.state) continue;
+      const label = npcId.split('.').pop();
+      let card = `<div class="mem-card"><span class="mem-label mem-state">${label}</span>`;
+      if (npc.state) {
+        const mood = npc.state.emotional_posture?.mood || 'steady';
+        const rels = (npc.state.relationships || []).map(r => `${r.target_entity_id || r.target_id}:${r.stance}`).join(' ');
+        card += `<div class="mem-text">${mood}${rels ? ' | ' + rels : ''}</div>`;
+      }
+      for (const m of mems) card += `<div class="mem-text"><span class="mem-label mem-memory">mem</span> ${m.summary}</div>`;
+      for (const c of chrons) card += `<div class="mem-text"><span class="mem-label mem-chronicle">chr</span> ${c.summary}</div>`;
+      html += card + '</div>';
+    }
+    panel.innerHTML = html || '<div style="color:#4a5368;padding:8px 0">No memory data yet. Interact with NPCs first.</div>';
+  } catch(e) {
+    document.getElementById('memoryPanel').innerHTML = '<div style="color:#4a5368;padding:8px 0">Could not load memory.</div>';
+  }
+}
+
+// --- action type change ---
+document.getElementById('actionType').addEventListener('change', () => renderActionBar());
+
+// --- boot ---
+(async () => {
+  S = await (await fetch('/api/demo/bootstrap?seed=7')).json();
+  render();
+  refreshMemory();
+  // gentle auto-refresh (only state, no DOM thrash)
+  setInterval(async () => {
+    if (sending) return;
+    try {
+      const fresh = await (await fetch('/api/demo/state')).json();
+      // only update if tick changed (avoid clobbering user state)
+      if (fresh.state.clock !== S.state.clock) {
+        S.state = fresh.state;
+        render();
+      }
+    } catch(e) {}
+  }, 5000);
+})();
+</script>
+</body>
+</html>

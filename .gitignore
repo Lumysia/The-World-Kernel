@@ -209,3 +209,17 @@ __marimo__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Project-specific ignores
+.world_kernel/
+.world_kernel_demo/
+
+# AI tooling config (local only)
+.claude/
+.roo/
+
+# Paper drafts (local only)
+docs/paper/
+
+# Course material (local only)
+docs/Course-outline.md

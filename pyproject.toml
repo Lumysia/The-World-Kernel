@@ -1,7 +1,24 @@
 [project]
 name = "the-world-kernel"
 version = "0.1.0"
-description = "Add your description here"
+description = "Lean Python MVP for grounded NPC interaction orchestration"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "litellm>=1.83.0",
+]
+
+[dependency-groups]
+dev = [
+  "mypy>=1.18.2",
+  "pytest>=8.4.2",
+  "pytest-cov>=7.0.0",
+  "ruff>=0.14.0",
+]
+
+[project.scripts]
+the-world-kernel = "world_kernel.cli:main"
+the-world-kernel-demo = "world_kernel.demo_http:main"
+
+[tool.uv]
+package = true
