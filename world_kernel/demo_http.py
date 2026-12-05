@@ -28,9 +28,7 @@ class DemoState:
     adapter: WorldKernelAdapter
     simulation: VillageSimulation
     environment: dict[str, str]
-    history_by_npc: dict[str, list[dict[str, str]]] = field(
-        default_factory=lambda: {}
-    )
+    history_by_npc: dict[str, list[dict[str, str]]] = field(default_factory=lambda: {})
     dialogue: list[dict[str, str]] = field(default_factory=lambda: [])
     last_kernel_response: dict[str, Any] | None = None
     last_kernel_events: list[dict[str, Any]] = field(default_factory=lambda: [])
@@ -43,9 +41,13 @@ class DemoState:
         data_path: Path | None = None,
         environment: dict[str, str] | None = None,
     ) -> DemoState:
-        resolved_environment = dict(os.environ) if environment is None else dict(environment)
+        resolved_environment = (
+            dict(os.environ) if environment is None else dict(environment)
+        )
         return cls(
-            adapter=create_adapter(data_path=data_path, environment=resolved_environment),
+            adapter=create_adapter(
+                data_path=data_path, environment=resolved_environment
+            ),
             simulation=VillageSimulation.create(seed=seed),
             environment=resolved_environment,
         )

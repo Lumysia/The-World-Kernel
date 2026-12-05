@@ -327,12 +327,16 @@ class LiteLLMTripleExtractor:
     ) -> None:
         normalized_model = model.strip()
         if not normalized_model:
-            raise PCGExtractionConfigurationError("PCG LiteLLM model must be configured")
+            raise PCGExtractionConfigurationError(
+                "PCG LiteLLM model must be configured"
+            )
         if completion_fn is None:
             try:
                 litellm_module = import_module("litellm")
             except ImportError as error:
-                raise PCGExtractionConfigurationError("LiteLLM is not available") from error
+                raise PCGExtractionConfigurationError(
+                    "LiteLLM is not available"
+                ) from error
             try:
                 setattr(litellm_module, "suppress_debug_info", True)
             except Exception:
@@ -345,7 +349,9 @@ class LiteLLMTripleExtractor:
                 setattr(litellm_module, "drop_params", True)
             except Exception:
                 pass
-            completion_fn = cast(Callable[..., Any], getattr(litellm_module, "completion"))
+            completion_fn = cast(
+                Callable[..., Any], getattr(litellm_module, "completion")
+            )
         self.model = normalized_model
         self.debug = debug
         self._completion_fn = completion_fn
@@ -960,10 +966,10 @@ def _extract_litellm_content(response: Any) -> str:
         if not normalized_content:
             raise PCGExtractionError("LiteLLM returned empty PCG extraction content")
         return normalized_content
-    choices = getattr(response, "choices", None)
-    if not choices:
+    response_choices = getattr(response, "choices", None)
+    if not response_choices:
         raise PCGExtractionError("LiteLLM returned no choices for PCG extraction")
-    message_obj = getattr(choices[0], "message", None)
+    message_obj = getattr(response_choices[0], "message", None)
     if message_obj is None:
         raise PCGExtractionError("LiteLLM returned no message for PCG extraction")
     content = getattr(message_obj, "content", "")
