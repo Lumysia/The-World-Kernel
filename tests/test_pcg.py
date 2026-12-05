@@ -154,7 +154,9 @@ class NarrativeToTilemapTestCase(unittest.TestCase):
 
         tilemap = narrative_to_tilemap(
             "A sacred site hidden in the woods.",
-            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            extraction_config=PCGExtractionConfig(
+                provider="litellm", model="fake-model"
+            ),
             completion_fn=completion_fn,
             seed=123,
         )
@@ -168,7 +170,9 @@ class NarrativeToTilemapTestCase(unittest.TestCase):
 
         tilemap = narrative_to_tilemap(
             "Ancient ruins in the marsh.",
-            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            extraction_config=PCGExtractionConfig(
+                provider="litellm", model="fake-model"
+            ),
             completion_fn=completion_fn,
             seed=42,
         )
@@ -192,7 +196,9 @@ class NarrativeToTilemapTestCase(unittest.TestCase):
 
         tilemap = narrative_to_tilemap(
             "The village temple sits near the shore.",
-            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            extraction_config=PCGExtractionConfig(
+                provider="litellm", model="fake-model"
+            ),
             completion_fn=completion_fn,
             seed=101,
         )
@@ -216,7 +222,9 @@ class NarrativeToTilemapTestCase(unittest.TestCase):
 
         tilemap = narrative_to_tilemap(
             "The temple faces the shore.",
-            extraction_config=PCGExtractionConfig(provider="litellm", model="fake-model"),
+            extraction_config=PCGExtractionConfig(
+                provider="litellm", model="fake-model"
+            ),
             completion_fn=completion_fn,
             seed=102,
         )
